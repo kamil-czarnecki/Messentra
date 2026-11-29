@@ -155,6 +155,29 @@ public sealed class MessageSummaryServiceShould
     }
 
     [Fact]
+    public async Task CancelRunningScans_WhenDisposed()
+    {
+        // Arrange
+        var fetchToken = new TaskCompletionSource<CancellationToken>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _mediator
+            .Setup(x => x.Send(It.IsAny<FetchQueueMessagesQuery>(), It.IsAny<CancellationToken>()))
+            .Returns((IQuery<IReadOnlyCollection<ServiceBusMessage>> _, CancellationToken ct) =>
+            {
+                fetchToken.TrySetResult(ct);
+                return new ValueTask<IReadOnlyCollection<ServiceBusMessage>>(Task.Delay(Timeout.Infinite, ct).ContinueWith<IReadOnlyCollection<ServiceBusMessage>>(_ => [], TaskScheduler.Default));
+            });
+        var scan = _sut.StartScan(SummaryNodes.Queue(), SubQueue.Active, 1000);
+        var token = await fetchToken.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+
+        // Act
+        _sut.Dispose();
+
+        // Assert
+        token.IsCancellationRequested.ShouldBeTrue();
+        await scan.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+    }
+
+    [Fact]
     public async Task NotDuplicateMessages_WhenPagesOverlap()
     {
         // Arrange

@@ -7,8 +7,11 @@ namespace Messentra.Features.Explorer.Summary;
 /// navigation. Bodies are kept within a memory budget shared by all summaries; above it, the least recently used
 /// other summaries lose their bodies first, then new bodies are no longer kept (they are peeked on demand).
 /// </summary>
-public sealed class MessageSummaryStore(long bodyBudgetBytes = 200L * 1024 * 1024, int recordCap = 50_000)
+public sealed class MessageSummaryStore(long bodyBudgetBytes = MessageSummaryStore.DefaultBodyBudgetBytes, int recordCap = 50_000)
 {
+    /// <summary>Raw body bytes kept across all summaries; older summaries' bodies are dropped first beyond it.</summary>
+    public const long DefaultBodyBudgetBytes = 500L * 1024 * 1024;
+
     private readonly Lock _lock = new();
     private readonly Dictionary<SummaryKey, Entry> _entries = [];
     private long _accessCounter;

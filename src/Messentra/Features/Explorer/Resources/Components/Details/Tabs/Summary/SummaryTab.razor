@@ -77,6 +77,8 @@
                             <td class="summary-expand-cell">
                                 <MudIconButton Class="summary-expand" Size="Size.Small"
                                                Icon="@(expanded ? Icons.Material.Filled.ExpandMore : Icons.Material.Filled.ChevronRight)"
+                                               aria-label="@($"Show dead-letter reasons for {groupKey}")"
+                                               aria-expanded="@(expanded ? "true" : "false")"
                                                OnClick="@(() => ToggleExpanded(groupKey))"/>
                             </td>
                         }

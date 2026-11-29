@@ -65,7 +65,9 @@ public partial class SummaryMessagesDialog
 
         if (message.Body is not null)
         {
-            _shown = ToMessage(message.BrokerProperties, message.ApplicationProperties, message.Body);
+            // A copy, so the display text built from the body isn't kept in the summary store (it can be several times
+            // the body's size, outside the store's body budget)
+            _shown = ToMessage(message.BrokerProperties, message.ApplicationProperties, message.Body.CopyForDisplay());
             _state = DetailState.Loaded;
             return;
         }

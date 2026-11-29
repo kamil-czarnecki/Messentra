@@ -13,6 +13,16 @@ public sealed class MessageSummaryStoreShould
     private static readonly SummaryKey KeyB = new("NS", "queue-b", SubQueue.DeadLetter);
 
     [Fact]
+    public void KeepUpTo500MbOfBodiesByDefault()
+    {
+        // Arrange & Act
+        var budget = MessageSummaryStore.DefaultBodyBudgetBytes;
+
+        // Assert
+        budget.ShouldBe(500L * 1024 * 1024);
+    }
+
+    [Fact]
     public void KeepSummariesPerKey()
     {
         // Arrange

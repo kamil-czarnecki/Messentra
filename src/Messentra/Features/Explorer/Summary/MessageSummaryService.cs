@@ -10,7 +10,7 @@ namespace Messentra.Features.Explorer.Summary;
 /// Scans (peeks) a queue or subscription page by page into the <see cref="MessageSummaryStore"/>. Scans run detached
 /// from the calling component, so they keep going while the user switches tabs or pages.
 /// </summary>
-public sealed class MessageSummaryService(IMediator mediator, MessageSummaryStore store)
+public sealed class MessageSummaryService(IMediator mediator, MessageSummaryStore store) : IDisposable
 {
     public const int PageSize = 250;
 
@@ -88,6 +88,19 @@ public sealed class MessageSummaryService(IMediator mediator, MessageSummaryStor
         }
 
         store.KeepOnly(keep?.ConnectionName, keep?.EntityPath);
+    }
+
+    /// <summary>
+    /// Cancels all running scans when the scope (the app's circuit) ends, so they stop fetching and release what they
+    /// hold instead of running on to their requested count.
+    /// </summary>
+    public void Dispose()
+    {
+        lock (_lock)
+        {
+            foreach (var scan in _scans.Values)
+                scan.Cts.Cancel();
+        }
     }
 
     private void CancelRunning(SummaryKey key)

@@ -37,6 +37,12 @@ public sealed class MessageBody : IEquatable<MessageBody>
     /// </summary>
     public string Text => _text ??= Type == BodyType.Text ? Bytes.ToString() : ToHex(Bytes.ToMemory());
 
+    /// <summary>
+    /// The same body (sharing its bytes) with its own <see cref="Text"/> cache, for showing a body that is kept
+    /// long-term (e.g. in a summary) without keeping its display text alongside it.
+    /// </summary>
+    public MessageBody CopyForDisplay() => new(Bytes, Type);
+
     public static MessageBody FromBytes(BinaryData bytes) =>
         new(bytes, IsValidUtf8(bytes) ? BodyType.Text : BodyType.Binary);
 

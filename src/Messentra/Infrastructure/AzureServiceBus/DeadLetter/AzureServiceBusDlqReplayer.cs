@@ -40,7 +40,6 @@ public sealed class AzureServiceBusDlqReplayer(IAzureServiceBusClientFactory cli
         {
             receiver = CreateReceiver(client, source);
             var sender = client.CreateSender(TargetEntity(source));
-            var exhausted = false;
             var emptyReceives = 0;
 
             while (run.Remaining.Count > 0 && run.Received < maxMessagesToReceive)
@@ -54,7 +53,6 @@ public sealed class AzureServiceBusDlqReplayer(IAzureServiceBusClientFactory cli
                     if (++emptyReceives < EmptyReceivesBeforeExhausted)
                         continue;
 
-                    exhausted = true;
                     break;
                 }
 
@@ -88,15 +86,12 @@ public sealed class AzureServiceBusDlqReplayer(IAzureServiceBusClientFactory cli
                 }
 
                 if (targets.Count > 0)
-                {
-                    await RenewDueLocks(receiver, run, renewAfter, ct);
-                    await ReplayBatch(receiver, sender, targets, run, onBatchCommitted, ct);
-                }
+                    await ReplayBatch(receiver, sender, targets, run, renewAfter, onBatchCommitted, ct);
             }
 
-            var (notFound, unreachable) = exhausted
-                ? await SplitMissingTargets(receiver, run.Remaining, ct)
-                : (run.Remaining.Count, 0);
+            // Whether the queue stopped handing out messages or the receive cap was reached, targets still in the
+            // dead-letter queue are unreachable rather than gone
+            var (notFound, unreachable) = await SplitMissingTargets(receiver, run.Remaining, ct);
             return run.Result(notFound, unreachable);
         }
         finally
@@ -117,17 +112,21 @@ public sealed class AzureServiceBusDlqReplayer(IAzureServiceBusClientFactory cli
     /// Moves the targets of one received batch in send batches that fit Service Bus's size limit; each send batch and
     /// the completes of its originals commit in one transaction, after which progress is reported.
     /// </summary>
-    private static async Task ReplayBatch(
+    private async Task ReplayBatch(
         ServiceBusReceiver receiver,
         ServiceBusSender sender,
         IReadOnlyList<ServiceBusReceivedMessage> targets,
         ReplayRun run,
+        TimeSpan renewAfter,
         Func<DlqReplayResult, Task> onBatchCommitted,
         CancellationToken ct)
     {
         var pending = new Queue<ServiceBusReceivedMessage>(targets);
         while (pending.Count > 0)
         {
+            // One received batch can take many send batches (and progress saves): keep held locks alive in between
+            await RenewDueLocks(receiver, run, renewAfter, ct);
+
             var chunk = new List<ServiceBusReceivedMessage>();
             try
             {

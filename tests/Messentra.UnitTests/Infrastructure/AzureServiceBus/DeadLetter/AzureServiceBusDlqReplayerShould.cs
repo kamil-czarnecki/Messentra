@@ -211,6 +211,20 @@ public sealed class AzureServiceBusDlqReplayerShould
     }
 
     [Fact]
+    public async Task ReportTargetsStillInDeadLetterQueueAsUnreachable_WhenStoppingAtReceiveCap()
+    {
+        // Arrange
+        _batches.Enqueue([Received(1), Received(2)]);
+        _stillInDeadLetterQueue.Add(Received(3));
+
+        // Act
+        var result = await Replay([3, 4], maxMessagesToReceive: 2);
+
+        // Assert
+        (result.Replayed, result.NotFound, result.Unreachable).ShouldBe((0, 1, 1));
+    }
+
+    [Fact]
     public async Task SkipAutoForwardedMessages()
     {
         // Arrange
@@ -378,6 +392,30 @@ public sealed class AzureServiceBusDlqReplayerShould
         // Assert
         _calls.ShouldContain("renew:1");
         _calls.ShouldNotContain("renew:2");
+    }
+
+    [Fact]
+    public async Task RenewHeldLocksBetweenSendBatchesOfOneReceivedBatch()
+    {
+        // Arrange
+        _messagesPerSendBatch = 1;
+        _batches.Enqueue([Received(1), Received(2), Received(3)]);
+        _sender
+            .Setup(x => x.SendMessagesAsync(It.IsAny<ServiceBusMessageBatch>(), It.IsAny<CancellationToken>()))
+            .Callback(() =>
+            {
+                _calls.Add("send");
+                _time.Advance(TimeSpan.FromSeconds(40));
+            })
+            .Returns(Task.CompletedTask);
+
+        // Act
+        await Replay([2, 3]);
+
+        // Assert
+        var firstRenew = _calls.IndexOf("renew:1");
+        firstRenew.ShouldBeGreaterThan(_calls.IndexOf("send"));
+        firstRenew.ShouldBeLessThan(_calls.LastIndexOf("send"));
     }
 
     [Fact]

@@ -99,6 +99,24 @@ public sealed class SummaryTabShould : SummaryTabTestBase
     }
 
     [Fact]
+    public async Task LabelTheReasonToggleAndReportWhetherItIsExpanded()
+    {
+        // Arrange
+        var node = Queue();
+        Populate(node, Message(1, reason: "Timeout"));
+        var cut = RenderSummaryTab(node);
+        cut.Find("button.summary-expand").GetAttribute("aria-expanded").ShouldBe("false");
+
+        // Act
+        await cut.Find("button.summary-expand").ClickAsync();
+
+        // Assert
+        var toggle = cut.Find("button.summary-expand");
+        toggle.GetAttribute("aria-label").ShouldBe("Show dead-letter reasons for All messages");
+        toggle.GetAttribute("aria-expanded").ShouldBe("true");
+    }
+
+    [Fact]
     public async Task OpenReadOnlyMessages_FromDeadLetterErrorRow()
     {
         // Arrange
