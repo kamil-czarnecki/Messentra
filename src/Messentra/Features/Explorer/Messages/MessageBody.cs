@@ -16,6 +16,9 @@ public enum BodyType
 public sealed class MessageBody : IEquatable<MessageBody>
 {
     private static readonly UTF8Encoding StrictUtf8 = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
+    private const string HexDigits = "0123456789ABCDEF";
+
+    private string? _text;
 
     private MessageBody(BinaryData bytes, BodyType type)
     {
@@ -28,8 +31,11 @@ public sealed class MessageBody : IEquatable<MessageBody>
 
     public int Length => Bytes.ToMemory().Length;
 
-    /// <summary>Text for text bodies; space separated hex bytes (e.g. "FF FE 00") for binary bodies.</summary>
-    public string Text => Type == BodyType.Text ? Bytes.ToString() : ToHex();
+    /// <summary>
+    /// Text for text bodies; space separated hex bytes (e.g. "FF FE 00") for binary bodies. Built once per body:
+    /// search and rendering read it repeatedly and the bytes never change.
+    /// </summary>
+    public string Text => _text ??= Type == BodyType.Text ? Bytes.ToString() : ToHex(Bytes.ToMemory());
 
     public static MessageBody FromBytes(BinaryData bytes) =>
         new(bytes, IsValidUtf8(bytes) ? BodyType.Text : BodyType.Binary);
@@ -41,9 +47,22 @@ public sealed class MessageBody : IEquatable<MessageBody>
 
     public string ToBase64() => Convert.ToBase64String(Bytes.ToMemory().Span);
 
-    private string ToHex() => Convert.ToHexString(Bytes.ToMemory().Span) is { Length: > 0 } hex
-        ? string.Join(' ', hex.Chunk(2).Select(pair => new string(pair)))
-        : string.Empty;
+    // Writes "FF FE 00" straight into one string of the final size (no per-byte allocations)
+    private static string ToHex(ReadOnlyMemory<byte> bytes) =>
+        bytes.IsEmpty
+            ? string.Empty
+            : string.Create(bytes.Length * 3 - 1, bytes, static (chars, source) =>
+            {
+                var span = source.Span;
+                for (var i = 0; i < span.Length; i++)
+                {
+                    var position = i * 3;
+                    chars[position] = HexDigits[span[i] >> 4];
+                    chars[position + 1] = HexDigits[span[i] & 0xF];
+                    if (position + 2 < chars.Length)
+                        chars[position + 2] = ' ';
+                }
+            });
 
     private static bool IsValidUtf8(BinaryData bytes)
     {

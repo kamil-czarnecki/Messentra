@@ -80,6 +80,53 @@ public sealed class MessageBodyShould
     }
 
     [Fact]
+    public void ReuseDisplayText_WhenReadRepeatedly()
+    {
+        // Arrange
+        var body = MessageBody.FromText(new string('x', 10_000));
+
+        // Act
+        var first = body.Text;
+        var second = body.Text;
+
+        // Assert
+        ReferenceEquals(first, second).ShouldBeTrue();
+    }
+
+    [Fact]
+    public void ReuseHexText_WhenBinaryBodyIsReadRepeatedly()
+    {
+        // Arrange
+        var body = MessageBody.FromBytes(BinaryData.FromBytes(new byte[] { 0xFF, 0x00, 0x80 }));
+
+        // Act
+        var first = body.Text;
+        var second = body.Text;
+
+        // Assert
+        ReferenceEquals(first, second).ShouldBeTrue();
+    }
+
+    [Fact]
+    public void FormatHexWithoutPerByteAllocations()
+    {
+        // Arrange
+        var bytes = new byte[256 * 1024];
+        Array.Fill(bytes, (byte)0xFF);
+        var body = MessageBody.FromBytes(BinaryData.FromBytes(bytes));
+        var hexStringSize = (long)(bytes.Length * 3 - 1) * sizeof(char);
+
+        // Act
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var hex = body.Text;
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        // Assert
+        hex.Length.ShouldBe(bytes.Length * 3 - 1);
+        allocated.ShouldBeLessThan(hexStringSize * 2);
+    }
+
+    [Fact]
     public void BeEqual_WhenBytesAreEqual()
     {
         // Arrange
