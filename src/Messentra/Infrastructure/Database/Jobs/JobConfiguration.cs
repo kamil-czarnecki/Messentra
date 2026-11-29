@@ -1,7 +1,9 @@
+using System.Security.Cryptography;
 using Messentra.Domain;
 using Messentra.Features.Jobs.ExportMessages;
 using Messentra.Features.Jobs.ExportSelectedMessages;
 using Messentra.Features.Jobs.ImportMessages;
+using Messentra.Infrastructure.Security;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
@@ -24,7 +26,12 @@ public sealed class JobConfiguration : IEntityTypeConfiguration<Job>
             .HasValue<ImportMessagesJob>("ImportMessagesJob")
             .HasValue<ExportSelectedMessagesJob>("ExportSelectedMessagesJob");
         builder.Property(x => x.Label).HasMaxLength(200).IsRequired();
-        builder.Property("InputRaw").HasMaxLength(5000);
+        // Job input carries the ConnectionConfig (incl. connection strings), so protect it like the Connections table
+        builder.Property<string?>("InputRaw")
+            .HasConversion(
+                v => v == null ? null : ConnectionStringProtection.Protect(v),
+                v => v == null ? null : UnprotectInput(v))
+            .HasMaxLength(5000);
         builder.Property("OutputRaw").HasMaxLength(5000);
         builder.Property(x => x.Status).HasConversion<EnumToStringConverter<JobStatus>>().HasMaxLength(50).IsRequired();
         builder.Property(x => x.StageProgress)
@@ -44,5 +51,18 @@ public sealed class JobConfiguration : IEntityTypeConfiguration<Job>
 
         builder.Ignore(x => x.Stages);
         builder.Ignore("ProgressReporter");
+    }
+
+    private static string UnprotectInput(string value)
+    {
+        try
+        {
+            return ConnectionStringProtection.Unprotect(value);
+        }
+        catch (CryptographicException)
+        {
+            // Plain-text fallback for jobs created before input protection was introduced
+            return value;
+        }
     }
 }
