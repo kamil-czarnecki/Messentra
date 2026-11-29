@@ -7,6 +7,7 @@ using Messentra.Features.Jobs.Stages.ImportMessages;
 using Messentra.Features.Jobs.Stages;
 using Messentra.Features.Jobs.Stages.FetchMessages;
 using Messentra.Infrastructure;
+using Microsoft.EntityFrameworkCore;
 using Moq;
 using Shouldly;
 using Xunit;
@@ -102,6 +103,35 @@ public sealed class DeleteJobCommandHandlerShould : InMemoryDbTestBase
         // Assert
         result.ShouldBeTrue();
         _fileSystem.Verify(x => x.Delete(sourceFilePath), Times.Once);
+    }
+
+    [Fact]
+    public async Task DeleteJobFolder_WhenImportJobInputCannotBeRead()
+    {
+        // Arrange
+        var root = "/tmp/messentra-tests";
+        var job = CreateJob(JobStatus.Failed);
+        await DbContext.Set<Job>().AddAsync(job, TestContext.Current.CancellationToken);
+        await DbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
+        const string unreadableCipherText = "CfDJ8LostKeyOrCorruptedPayload";
+        await DbContext.Database.ExecuteSqlAsync(
+            $"UPDATE Jobs SET InputRaw = {unreadableCipherText} WHERE Id = {job.Id}",
+            TestContext.Current.CancellationToken);
+        DbContext.ChangeTracker.Clear();
+
+        var expectedJobFolderPath = Path.Combine(root, "Jobs", job.Id.ToString());
+        _fileSystem.Setup(x => x.GetRootPath()).Returns(root);
+        _fileSystem.Setup(x => x.DirectoryExists(expectedJobFolderPath)).Returns(true);
+
+        var sut = new DeleteJobCommandHandler(new TestDbContextFactory(DbContext), _fileSystem.Object);
+
+        // Act
+        var result = await sut.Handle(new DeleteJobCommand(job.Id), TestContext.Current.CancellationToken);
+
+        // Assert
+        result.ShouldBeTrue();
+        _fileSystem.Verify(x => x.DeleteDirectory(expectedJobFolderPath, true), Times.Once);
+        _fileSystem.Verify(x => x.Delete(It.IsAny<string>()), Times.Never);
     }
 
     [Fact]
