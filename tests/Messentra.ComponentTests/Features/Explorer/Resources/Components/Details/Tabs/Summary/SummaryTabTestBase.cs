@@ -1,3 +1,4 @@
+using Shouldly;
 using Bunit;
 using Messentra.Domain;
 using Messentra.Features.Explorer.Messages;
@@ -106,6 +107,11 @@ public abstract class SummaryTabTestBase : ComponentTestBase
 
     protected static void Scan(IRenderedComponent<SummaryTab> cut) =>
         cut.FindAll("button").Single(x => x.TextContent.Trim() == "Scan").Click();
+
+    // The scan runs in the background and re-renders the tab when it ends; interact only after that, or a found
+    // element can be replaced before it's clicked
+    protected static Task WaitForScanToFinishAsync(IRenderedComponent<SummaryTab> cut) =>
+        cut.WaitForAssertionAsync(() => cut.FindAll("button").ShouldNotContain(x => x.TextContent.Trim() == "Cancel"));
 
     protected static IReadOnlyList<(string Group, string Count)> Rows(IRenderedComponent<SummaryTab> cut) =>
         cut.FindAll("tr.summary-row")

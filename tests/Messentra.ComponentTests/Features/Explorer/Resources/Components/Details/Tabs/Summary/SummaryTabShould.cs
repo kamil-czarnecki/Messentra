@@ -86,6 +86,7 @@ public sealed class SummaryTabShould : SummaryTabTestBase
         await AddField(cut, "PayloadTypeId");
         Scan(cut);
         await cut.WaitForAssertionAsync(() => Rows(cut).ShouldBe([("CustomerCreated", "3")]));
+        await WaitForScanToFinishAsync(cut);
 
         // Act
         await cut.Find("tr.summary-row button.summary-expand").ClickAsync();
@@ -105,6 +106,7 @@ public sealed class SummaryTabShould : SummaryTabTestBase
         var cut = RenderSummaryTab(Queue());
         Scan(cut);
         await cut.WaitForAssertionAsync(() => Rows(cut).Count.ShouldBe(1));
+        await WaitForScanToFinishAsync(cut);
         await cut.Find("tr.summary-row button.summary-expand").ClickAsync();
 
         // Act
