@@ -123,6 +123,35 @@ public sealed class JobConfigurationShould : InMemoryDbTestBase
         loaded.Input.ConnectionConfig.ConnectionStringConfig!.ConnectionString.ShouldBe(ConnectionString);
     }
 
+    [Fact]
+    public async Task ReturnNullInput_WhenProtectedInputCannotBeUnprotected()
+    {
+        // Arrange
+        var job = new ExportMessagesJob
+        {
+            Label = "export",
+            CreatedAt = DateTime.UtcNow,
+            Input = new ExportMessagesJobRequest(
+                ConnectionConfig.CreateConnectionString(ConnectionString),
+                new ResourceTarget.Queue("queue1", SubQueue.Active),
+                10)
+        };
+        await DbContext.Set<Job>().AddAsync(job, TestContext.Current.CancellationToken);
+        await DbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
+        const string unreadableCipherText = "CfDJ8LostKeyOrCorruptedPayload";
+        await DbContext.Database.ExecuteSqlAsync(
+            $"UPDATE Jobs SET InputRaw = {unreadableCipherText} WHERE Id = {job.Id}",
+            TestContext.Current.CancellationToken);
+        DbContext.ChangeTracker.Clear();
+
+        // Act
+        var loaded = await DbContext.Set<ExportMessagesJob>()
+            .SingleAsync(x => x.Id == job.Id, TestContext.Current.CancellationToken);
+
+        // Assert
+        loaded.Input.ShouldBeNull();
+    }
+
     private async Task<string?> ReadRawInput(long jobId) =>
         await DbContext.Database
             .SqlQuery<string?>($"SELECT InputRaw AS Value FROM Jobs WHERE Id = {jobId}")

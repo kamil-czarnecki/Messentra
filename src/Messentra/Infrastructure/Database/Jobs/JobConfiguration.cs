@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using System.Text.Json;
 using Messentra.Domain;
 using Messentra.Features.Jobs.ExportMessages;
 using Messentra.Features.Jobs.ExportSelectedMessages;
@@ -53,7 +54,7 @@ public sealed class JobConfiguration : IEntityTypeConfiguration<Job>
         builder.Ignore("ProgressReporter");
     }
 
-    private static string UnprotectInput(string value)
+    private static string? UnprotectInput(string value)
     {
         try
         {
@@ -61,8 +62,23 @@ public sealed class JobConfiguration : IEntityTypeConfiguration<Job>
         }
         catch (CryptographicException)
         {
-            // Plain-text fallback for jobs created before input protection was introduced
-            return value;
+            // Plain-text JSON: a job created before input protection was introduced.
+            // Anything else is protected input that can no longer be read (lost key or corrupted value):
+            // treat it as missing so the job can still be deleted and cleaned up instead of failing to load.
+            return IsJson(value) ? value : null;
+        }
+    }
+
+    private static bool IsJson(string value)
+    {
+        try
+        {
+            using var _ = JsonDocument.Parse(value);
+            return true;
+        }
+        catch (JsonException)
+        {
+            return false;
         }
     }
 }
