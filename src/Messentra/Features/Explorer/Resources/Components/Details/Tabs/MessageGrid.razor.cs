@@ -632,7 +632,9 @@ public partial class MessageGrid : IDisposable
                     var resendResult = await _mediator.Send(
                         new SendMessagesCommand(ResourceTreeNode, batchChunk), ct);
 
-                    ReportProgress(resendResult.SentCount, resendResult.FailedCount);
+                    // With auto-complete a resend only succeeds once its original is completed, so sent messages stay
+                    // pending until then (a cancellation must not leave not-completed originals counted as successes)
+                    ReportProgress(autoComplete ? 0 : resendResult.SentCount, resendResult.FailedCount);
 
                     foreach (var error in resendResult.Errors)
                         ReportProgress(failedMessageId: FailedMessageId(error.SourceSequenceNumber), failedReason: error.Message);
@@ -663,13 +665,18 @@ public partial class MessageGrid : IDisposable
                                         if (addedSuccessfulSequenceNumbers.Add(sequenceNumber))
                                             successful.Add(message);
                                     }
+
+                                    ReportProgress(sentDelta: 1);
+                                }
+                                catch (OperationCanceledException) when (ct.IsCancellationRequested)
+                                {
+                                    throw;
                                 }
                                 catch (Exception ex)
                                 {
                                     // The copy was sent but the original stays on the broker (e.g. its lock
                                     // expired) - report it as failed so the duplicate does not go unnoticed.
                                     ReportProgress(
-                                        sentDelta: -1,
                                         failedDelta: 1,
                                         failedMessageId: FailedMessageId(message.Message.BrokerProperties.SequenceNumber),
                                         failedReason: $"Resent, but completing the original message failed: {ex.Message}");

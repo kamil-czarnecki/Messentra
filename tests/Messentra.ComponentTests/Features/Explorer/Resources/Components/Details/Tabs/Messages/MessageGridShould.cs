@@ -166,6 +166,9 @@ public sealed class MessageGridShould : ComponentTestBase
             cut.FindAll("tbody .mud-checkbox input[type='checkbox']")[i].Change(true);
     }
 
+    private string[] ReadProgressCounters() =>
+        MudDialog.FindAll(".mud-typography-h5").Select(x => x.TextContent.Trim()).ToArray();
+
     private static bool HasSelectedCountLabel(IRenderedComponent<MessageGrid> cut)
     {
         return cut.FindAll(".mud-typography")
@@ -566,6 +569,54 @@ public sealed class MessageGridShould : ComponentTestBase
                 .ShouldBe(["0", messageCount.ToString(), "0"]);
             MudDialog.Markup.ShouldContain($"+ {Math.Min(messageCount, 50) - 3} more");
         }, resendTimeout);
+    }
+
+    [Fact]
+    public async Task ResendWithAutoCompleteKeepsMessagesPendingUntilOriginalsAreCompleted()
+    {
+        // Arrange
+        var startedCompletes = 0;
+        var releaseCompletes = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        ServiceBusMessage BuildGatedMessage(string messageId, long sequenceNumber)
+        {
+            var context = new Mock<IServiceBusMessageContext>();
+            context
+                .Setup(x => x.Complete(It.IsAny<CancellationToken>()))
+                .Returns(async () =>
+                {
+                    Interlocked.Increment(ref startedCompletes);
+                    await releaseCompletes.Task;
+                });
+            return BuildServiceBusMessage(context, messageId, sequenceNumber);
+        }
+        SetupFetchResponse(BuildGatedMessage("gated-1", 1), BuildGatedMessage("gated-2", 2));
+
+        MockMediator
+            .Setup(x => x.Send(It.IsAny<SendMessagesCommand>(), It.IsAny<CancellationToken>()))
+            .Returns(ValueTask.FromResult(new SendMessagesResult(
+                TotalCount: 2,
+                SentCount: 2,
+                SentSequenceNumbers: new HashSet<long> { 1, 2 },
+                Errors: [])));
+
+        var cut = RenderMessageGrid(BuildQueueNode(), SubQueue.DeadLetter);
+
+        // Act
+        await FetchMessagesThroughUi(cut, FetchMode.Receive);
+        await cut.WaitForAssertionAsync(() => cut.Markup.ShouldContain("gated-2"));
+        await SelectAllMessagesInGrid(cut, 2);
+        cut.FindAll("button").Single(x => x.TextContent.Trim() == "Resend").Click();
+        await MudDialog.Find("button:contains('Resend All')").ClickAsync();
+        await MudDialog.WaitForAssertionAsync(() => Volatile.Read(ref startedCompletes).ShouldBe(2));
+        await MudDialog.InvokeAsync(() => { });
+        await MudDialog.InvokeAsync(() => { });
+        var countersWhileCompleting = ReadProgressCounters();
+
+        releaseCompletes.SetResult();
+
+        // Assert
+        countersWhileCompleting.ShouldBe(["0", "0", "2"]);
+        await MudDialog.WaitForAssertionAsync(() => ReadProgressCounters().ShouldBe(["2", "0", "0"]));
     }
 
     [Fact]
