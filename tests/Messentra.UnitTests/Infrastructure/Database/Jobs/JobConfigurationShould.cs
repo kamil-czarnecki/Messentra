@@ -152,6 +152,35 @@ public sealed class JobConfigurationShould : InMemoryDbTestBase
         loaded.Input.ShouldBeNull();
     }
 
+    [Fact]
+    public async Task PersistReplayJobWithThousandsOfSequenceNumbers()
+    {
+        // Arrange
+        var sequenceNumbers = Enumerable.Range(1, 5_000).Select(i => 1_000_000_000L + i).ToArray();
+        var job = new Messentra.Features.Jobs.ReplayMessages.ReplayMessagesJob
+        {
+            Label = "replay",
+            CreatedAt = DateTime.UtcNow,
+            Input = new Messentra.Features.Jobs.ReplayMessages.ReplayMessagesJobRequest(
+                ConnectionConfig.CreateConnectionString(ConnectionString),
+                new ResourceTarget.Queue("queue1", SubQueue.DeadLetter),
+                sequenceNumbers,
+                5_500,
+                "row",
+                TimeSpan.FromSeconds(60))
+        };
+        await DbContext.Set<Job>().AddAsync(job, TestContext.Current.CancellationToken);
+        await DbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
+        DbContext.ChangeTracker.Clear();
+
+        // Act
+        var loaded = await DbContext.Set<Messentra.Features.Jobs.ReplayMessages.ReplayMessagesJob>()
+            .SingleAsync(x => x.Id == job.Id, TestContext.Current.CancellationToken);
+
+        // Assert
+        loaded.Input!.SequenceNumbers.ShouldBe(sequenceNumbers);
+    }
+
     private async Task<string?> ReadRawInput(long jobId) =>
         await DbContext.Database
             .SqlQuery<string?>($"SELECT InputRaw AS Value FROM Jobs WHERE Id = {jobId}")

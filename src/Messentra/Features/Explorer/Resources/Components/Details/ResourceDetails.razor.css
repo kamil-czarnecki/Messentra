@@ -44,3 +44,15 @@
 ::deep .small-tabs .mud-tab-panel:focus {
     outline: none;
 }
+
+::deep .summary-tab-header {
+    display: inline-flex;
+    flex-direction: row;
+    align-items: center;
+    gap: 4px;
+    white-space: nowrap;
+}
+
+::deep .summary-experimental-icon {
+    font-size: 1.1rem;
+}

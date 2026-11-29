@@ -1,3 +1,4 @@
+using Messentra.Features.Explorer.Summary;
 using Fluxor;
 using Mediator;
 using Messentra.Features.Explorer.Messages;
@@ -24,16 +25,18 @@ public partial class ResourceDetails
     private readonly IDispatcher _dispatcher;
     private readonly IFileSystem _fileSystem;
     private readonly IJSRuntime _jsRuntime;
+    private readonly MessageSummaryService _summaryService;
     private int _activeDetailsTabIndex;
     private bool _copiedResourceName;
 
-    public ResourceDetails(IDialogService dialogService, IMediator mediator, IDispatcher dispatcher, IFileSystem fileSystem, IJSRuntime jsRuntime)
+    public ResourceDetails(IDialogService dialogService, IMediator mediator, IDispatcher dispatcher, IFileSystem fileSystem, IJSRuntime jsRuntime, MessageSummaryService summaryService)
     {
         _dialogService = dialogService;
         _mediator = mediator;
         _dispatcher = dispatcher;
         _fileSystem = fileSystem;
         _jsRuntime = jsRuntime;
+        _summaryService = summaryService;
     }
 
     private bool IsRefreshing => SelectedResource is { IsLoading: true };
@@ -75,6 +78,9 @@ public partial class ResourceDetails
 
     protected override void OnParametersSet()
     {
+        // Scanned summaries are kept only for the selected resource (tab switches keep them, other resources don't)
+        _summaryService.KeepOnlyResource(SelectedResource);
+
         if (!ShowMessageTabs && _activeDetailsTabIndex > 1)
         {
             _activeDetailsTabIndex = 0;

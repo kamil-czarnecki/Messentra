@@ -96,6 +96,60 @@ public sealed class JobsPageShould : ComponentTestBase
     }
 
     [Fact]
+    public void ShowReplayResult_ForCompletedReplayJob()
+    {
+        // Arrange
+        var state = GetState<JobState>();
+        state.SetState(new JobState(false, true,
+        [
+            CreateJob(1, JobStatus.Completed, output: new JobOutput.ReplayMessagesJobOutput(78, 1, 1, 0, 0, null))
+        ]));
+
+        // Act
+        var cut = Render<JobsPage>();
+
+        // Assert
+        cut.Find("div.job-replay-result").TextContent.Trim().ShouldBe("Replayed 78 · Failed 1 · Not found 1 · Not reachable 0 · Skipped 0");
+        cut.Find("div.job-stage-name").TextContent.Trim().ShouldBe("Stage");
+    }
+
+    [Fact]
+    public void ShowPartialResultAndFirstFailure_ForFailedReplayJob()
+    {
+        // Arrange
+        var state = GetState<JobState>();
+        state.SetState(new JobState(false, true,
+        [
+            CreateJob(1, JobStatus.Failed, output: new JobOutput.ReplayMessagesJobOutput(40, 1, 0, 0, 0, "seq 9: lock lost"))
+        ]));
+
+        // Act
+        var cut = Render<JobsPage>();
+
+        // Assert
+        cut.Find(".job-replay-result").TextContent.Trim().ShouldBe("Replayed 40 · Failed 1 · Not found 0 · Not reachable 0 · Skipped 0");
+        cut.Find("div.job-replay-failure").TextContent.Trim().ShouldBe("First failure: seq 9: lock lost");
+    }
+
+    [Fact]
+    public void ExplainUnreachableMessages_ForCompletedReplayJob()
+    {
+        // Arrange
+        var state = GetState<JobState>();
+        state.SetState(new JobState(false, true,
+        [
+            CreateJob(1, JobStatus.Completed, output: new JobOutput.ReplayMessagesJobOutput(9200, 0, 0, 800, 0, null))
+        ]));
+
+        // Act
+        var cut = Render<JobsPage>();
+
+        // Assert
+        cut.Find("div.job-replay-unreachable").TextContent.Trim().ShouldBe(
+            "800 messages are still in the dead-letter queue but behind too many other dead-lettered messages, which Service Bus doesn't hand out while they're locked. Replay or clear the other rows in front of them, then run this replay again.");
+    }
+
+    [Fact]
     public void ShowDeleteActionOnlyForNotRunningJobs()
     {
         // Arrange

@@ -12,6 +12,8 @@ public interface IAzureServiceBusClientFactory
         string tenantId,
         string clientId,
         CancellationToken cancellationToken);
+    /// <summary>A new, uncached client with cross-entity transactions enabled. The caller owns and disposes it.</summary>
+    Task<ServiceBusClient> CreateTransactionalClient(ConnectionInfo info, CancellationToken cancellationToken);
     Task InvalidateClient(string connectionString);
     Task InvalidateClient(string fullyQualifiedNamespace, string tenantId, string clientId);
 }
@@ -56,6 +58,21 @@ public sealed class AzureServiceBusClientFactory : IAzureServiceBusClientFactory
         }));
         
         return GetOrResetOnFailure(key, client);
+    }
+
+    public async Task<ServiceBusClient> CreateTransactionalClient(ConnectionInfo info, CancellationToken cancellationToken)
+    {
+        var options = new ServiceBusClientOptions { EnableCrossEntityTransactions = true };
+
+        return info switch
+        {
+            ConnectionInfo.ConnectionString cs => new ServiceBusClient(RemoveEndpointPortWhenEmulator(cs.Value), options),
+            ConnectionInfo.ManagedIdentity mi => new ServiceBusClient(
+                mi.FullyQualifiedNamespace,
+                await _credentialFactory.Create(mi.TenantId, mi.ClientId, cancellationToken),
+                options),
+            _ => throw new InvalidOperationException("Invalid connection info type")
+        };
     }
 
     public Task InvalidateClient(string connectionString)

@@ -376,6 +376,47 @@ public sealed class JobEffectsShould
         dispatcher.Verify(x => x.Dispatch(It.IsAny<JobCreatedAction>()), Times.Never);
     }
 
+    [Fact]
+    public async Task DispatchJobCreatedActionAndEnqueueJob_WhenEnqueueReplayMessagesSucceeds()
+    {
+        // Arrange
+        var mediator = new Mock<IMediator>();
+        var dispatcher = new Mock<IDispatcher>();
+        var expectedJob = CreateJobListItem(3);
+        var request = Messentra.UnitTests.Features.Jobs.ReplayMessages.CreateReplayMessagesJobCommandHandlerShould.Request([1, 2]);
+        mediator
+            .Setup(x => x.Send(It.IsAny<Messentra.Features.Jobs.ReplayMessages.CreateReplayMessagesJob.CreateReplayMessagesJobCommand>(), CancellationToken.None))
+            .ReturnsAsync(expectedJob);
+        var sut = new JobEffects(mediator.Object, new Mock<ILogger<JobEffects>>().Object);
+
+        // Act
+        await sut.HandleEnqueueReplayMessages(new EnqueueReplayMessagesAction(request), dispatcher.Object);
+
+        // Assert
+        dispatcher.Verify(x => x.Dispatch(new JobCreatedAction(expectedJob)), Times.Once);
+        mediator.Verify(x => x.Send(It.Is<EnqueueJobCommand>(c => c.JobId == expectedJob.Id), CancellationToken.None), Times.Once);
+    }
+
+    [Fact]
+    public async Task DispatchFailure_WhenEnqueueReplayMessagesFails()
+    {
+        // Arrange
+        var mediator = new Mock<IMediator>();
+        var dispatcher = new Mock<IDispatcher>();
+        mediator
+            .Setup(x => x.Send(It.IsAny<Messentra.Features.Jobs.ReplayMessages.CreateReplayMessagesJob.CreateReplayMessagesJobCommand>(), CancellationToken.None))
+            .ThrowsAsync(new InvalidOperationException("db"));
+        var sut = new JobEffects(mediator.Object, new Mock<ILogger<JobEffects>>().Object);
+
+        // Act
+        await sut.HandleEnqueueReplayMessages(
+            new EnqueueReplayMessagesAction(Messentra.UnitTests.Features.Jobs.ReplayMessages.CreateReplayMessagesJobCommandHandlerShould.Request([1])),
+            dispatcher.Object);
+
+        // Assert
+        dispatcher.Verify(x => x.Dispatch(It.IsAny<EnqueueReplayMessagesFailureAction>()), Times.Once);
+    }
+
     private static JobListItem CreateJobListItem(long id) =>
         new(
             Id: id,

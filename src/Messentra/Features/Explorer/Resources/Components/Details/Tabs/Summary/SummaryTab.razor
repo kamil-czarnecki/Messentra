@@ -1,0 +1,126 @@
+@using Messentra.Features.Explorer.Messages
+@using Messentra.Features.Explorer.Summary
+
+<div class="summary-tab">
+    <MudStack Spacing="2" Class="pa-4">
+        <MudStack Row="true" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap" Spacing="2">
+            <MudToggleGroup T="SubQueue" Value="@_subQueue" ValueChanged="@OnSubQueueChanged" Color="Color.Primary" Size="Size.Small">
+                <MudToggleItem Value="@SubQueue.DeadLetter" Text="Dead-letter"/>
+                <MudToggleItem Value="@SubQueue.Active" Text="Active"/>
+            </MudToggleGroup>
+            <MudDivider Vertical="true" FlexItem="true"/>
+            <MudText Typo="Typo.body2">Group by</MudText>
+            @foreach (var field in _fields)
+            {
+                <MudChip T="string" Size="Size.Small" Color="Color.Primary" OnClose="@(() => RemoveField(field))">@field.Name</MudChip>
+            }
+            <MudTextField T="string" @bind-Value="@_newField" Class="summary-field-input" Placeholder="Broker or application property"
+                          Variant="Variant.Outlined" Margin="Margin.Dense" Immediate="true" OnKeyUp="@OnFieldKeyUp"/>
+            <MudButton Size="Size.Small" Variant="Variant.Outlined" OnClick="@AddField" Disabled="@string.IsNullOrWhiteSpace(_newField)">Add</MudButton>
+            <MudMenu Icon="@Icons.Material.Filled.ArrowDropDown" Size="Size.Small" Dense="true" AriaLabel="Field suggestions">
+                @foreach (var suggestion in Suggestions)
+                {
+                    <MudMenuItem OnClick="@(() => AddSuggestion(suggestion))">@suggestion.Name</MudMenuItem>
+                }
+            </MudMenu>
+        </MudStack>
+
+        <MudStack Row="true" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap" Spacing="2">
+            <MudText Typo="Typo.body2">Messages to scan</MudText>
+            <MudNumericField T="int" @bind-Value="@_scanCount" Min="1" Variant="Variant.Outlined" Margin="Margin.Dense" Class="summary-scan-count"/>
+            <MudButton Size="Size.Small" Variant="Variant.Filled" Color="Color.Primary" OnClick="@StartScan" Disabled="@_scanState.IsScanning">@(HasScannedMessages ? "Rescan" : "Scan")</MudButton>
+            <MudButton Size="Size.Small" Variant="Variant.Outlined" OnClick="@ScanNext"
+                       Disabled="@(_scanState.IsScanning || _summary is null || _summary.Messages.Count == 0 || _summary.IsAtRecordCap)">Scan next @_scanCount.ToString("N0")</MudButton>
+            @if (_scanState.IsScanning)
+            {
+                <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Error" OnClick="@Cancel">Cancel</MudButton>
+            }
+        </MudStack>
+
+        @if (_scanState.IsScanning)
+        {
+            <MudProgressLinear Color="Color.Primary" Indeterminate="true" Size="Size.Small"/>
+        }
+        @if (_scanState.Error is not null)
+        {
+            <MudAlert Severity="Severity.Error" Dense="true">Scan failed: @_scanState.Error</MudAlert>
+        }
+
+        @if (_summary is null || _summary.Messages.Count == 0)
+        {
+            <MudText Typo="Typo.body2" Color="Color.Secondary">No messages scanned</MudText>
+        }
+        else
+        {
+            <MudText Typo="Typo.caption" Class="summary-status">@StatusLine</MudText>
+            <MudSimpleTable Dense="true" Hover="true" Class="summary-table">
+                <thead>
+                <tr>
+                    @if (IsDeadLetter)
+                    {
+                        <th></th>
+                    }
+                    <th>@GroupHeader</th>
+                    <th class="text-right">Count</th>
+                    <th class="text-right">%</th>
+                    <th></th>
+                </tr>
+                </thead>
+                <tbody>
+                @foreach (var group in _groups)
+                {
+                    var groupKey = DisplayKey(group);
+                    var expanded = _expanded.Contains(groupKey);
+                    <tr class="summary-row">
+                        @if (IsDeadLetter)
+                        {
+                            <td class="summary-expand-cell">
+                                <MudIconButton Class="summary-expand" Size="Size.Small"
+                                               Icon="@(expanded ? Icons.Material.Filled.ExpandMore : Icons.Material.Filled.ChevronRight)"
+                                               OnClick="@(() => ToggleExpanded(groupKey))"/>
+                            </td>
+                        }
+                        <td class="summary-group">@groupKey</td>
+                        <td class="summary-count text-right">@group.Count</td>
+                        <td class="summary-percent text-right">@($"{group.Percent:0.#}%")</td>
+                        <td class="summary-actions text-right">
+                            <MudButton Size="Size.Small" Variant="Variant.Text" OnClick="@(() => ShowMessagesAsync(SelectionFor(group)))">Show messages</MudButton>
+                            @if (IsDeadLetter)
+                            {
+                                @ReplayButton(SelectionFor(group))
+                            }
+                        </td>
+                    </tr>
+                    @if (IsDeadLetter && expanded)
+                    {
+                        foreach (var error in group.Errors)
+                        {
+                            <tr class="summary-error-row">
+                                <td></td>
+                                <td class="summary-error">@ErrorLabel(error)</td>
+                                <td class="summary-count text-right">@error.Count</td>
+                                <td class="text-right">@($"{error.Count * 100d / Math.Max(1, _summary.Messages.Count):0.#}%")</td>
+                                <td class="summary-actions text-right">
+                                    <MudButton Size="Size.Small" Variant="Variant.Text" OnClick="@(() => ShowMessagesAsync(SelectionFor(group, error)))">Show messages</MudButton>
+                                    @ReplayButton(SelectionFor(group, error))
+                                </td>
+                            </tr>
+                        }
+                    }
+                }
+                </tbody>
+            </MudSimpleTable>
+        }
+    </MudStack>
+</div>
+
+@code {
+    private RenderFragment ReplayButton(SummaryRowSelection selection) => __builder =>
+    {
+        var blockedReason = ReplayBlockedReason(selection.MaxScanPosition);
+        <span title="@blockedReason">
+            <MudButton Class="summary-replay" Size="Size.Small" Variant="Variant.Text" Color="Color.Primary"
+                       Disabled="@(blockedReason is not null)" OnClick="@(() => ReplayAsync(selection))">Replay</MudButton>
+        </span>
+    };
+}

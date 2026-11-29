@@ -66,6 +66,25 @@ public sealed class JobReducersShould
     }
 
     [Fact]
+    public void MapReplayOutput_WhenReducingJobProgressReceivedAction()
+    {
+        // Arrange
+        var job = new JobListItem(1, nameof(Messentra.Features.Jobs.ReplayMessages.ReplayMessagesJob), "replay", JobStatus.Running,
+            new StageProgress("Replaying messages", 50), 0, 3, null, DateTime.UtcNow, DateTime.UtcNow, DateTime.UtcNow, null, null);
+        var state = new JobState(false, true, [job]);
+        var outputRaw = JsonSerializer.Serialize(
+            new Messentra.Features.Jobs.ReplayMessages.ReplayMessagesJobResponse(5, 1, 2, 3, 0, [1, 2, 3, 4, 5], "seq 9: lock lost"),
+            Messentra.Infrastructure.Database.JsonSerializerOptions.Default);
+
+        // Act
+        var result = JobReducers.Reduce(state, new JobProgressReceivedAction(
+            new JobProgressUpdate(1, JobStatus.Completed, null, 0, null, outputRaw)));
+
+        // Assert
+        result.Jobs.Single().Output.ShouldBe(new JobOutput.ReplayMessagesJobOutput(5, 1, 2, 3, 0, "seq 9: lock lost"));
+    }
+
+    [Fact]
     public void UpdateOnlyMatchingJobAndMapOutput_WhenReducingJobProgressReceivedAction()
     {
         // Arrange

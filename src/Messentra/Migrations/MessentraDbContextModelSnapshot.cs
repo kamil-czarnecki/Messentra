@@ -15,7 +15,7 @@ namespace Messentra.Migrations
         protected override void BuildModel(ModelBuilder modelBuilder)
         {
 #pragma warning disable 612, 618
-            modelBuilder.HasAnnotation("ProductVersion", "10.0.7");
+            modelBuilder.HasAnnotation("ProductVersion", "10.0.15");
 
             modelBuilder.Entity("Messentra.Domain.Connection", b =>
                 {
@@ -93,7 +93,6 @@ namespace Messentra.Migrations
                         .HasDefaultValue(0);
 
                     b.Property<string>("InputRaw")
-                        .HasMaxLength(5000)
                         .HasColumnType("TEXT");
 
                     b.Property<string>("Label")
@@ -109,7 +108,6 @@ namespace Messentra.Migrations
                         .HasColumnType("INTEGER");
 
                     b.Property<string>("OutputRaw")
-                        .HasMaxLength(5000)
                         .HasColumnType("TEXT");
 
                     b.Property<int>("RetryCount")
@@ -254,6 +252,13 @@ namespace Messentra.Migrations
                     b.HasBaseType("Messentra.Domain.Job");
 
                     b.HasDiscriminator().HasValue("ImportMessagesJob");
+                });
+
+            modelBuilder.Entity("Messentra.Features.Jobs.ReplayMessages.ReplayMessagesJob", b =>
+                {
+                    b.HasBaseType("Messentra.Domain.Job");
+
+                    b.HasDiscriminator().HasValue("ReplayMessagesJob");
                 });
 
             modelBuilder.Entity("Messentra.Domain.Folder", b =>

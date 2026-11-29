@@ -1,3 +1,4 @@
+@using Messentra.Features.Explorer.Resources.Components.Details.Tabs.Summary
 @using Messentra.Features.Explorer.Resources.Components.Details.Tabs.Overview
 @using Messentra.Features.Explorer.Resources.Components.Details.Tabs.Properties
 @using Messentra.Features.Explorer.Resources.Components.Details.Tabs.Messages
@@ -69,6 +70,20 @@
                         </MudTabPanel>
                         <MudTabPanel Text="Dead-letter" Class="pa-0">
                             <MessagesTab ResourceTreeNode="@SelectedResource" SubQueue="SubQueue.DeadLetter" OnRefresh="@RefreshResource"/>
+                        </MudTabPanel>
+                        <MudTabPanel Class="pa-0">
+                            <TabContent>
+                                <span class="summary-tab-header">
+                                    <span>Summary</span>
+                                    <MudTooltip Text="Experimental" Placement="Placement.Left">
+                                        <MudIcon Icon="@Icons.Material.Outlined.Science" Size="Size.Small" Color="Color.Warning"
+                                                 Title="Experimental" Class="summary-experimental-icon"/>
+                                    </MudTooltip>
+                                </span>
+                            </TabContent>
+                            <ChildContent>
+                                <SummaryTab ResourceTreeNode="@SelectedResource"/>
+                            </ChildContent>
                         </MudTabPanel>
                     }
                 </MudTabs>

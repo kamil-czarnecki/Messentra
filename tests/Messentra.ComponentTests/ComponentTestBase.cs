@@ -38,6 +38,8 @@ public class ComponentTestBase : BunitContext
         JSInterop.Mode = JSRuntimeMode.Loose;
         RegisterStateTypes();
         RegisterResourceSelector();
+        Services.AddSingleton(CreateSummaryStore());
+        Services.AddSingleton<Messentra.Features.Explorer.Summary.MessageSummaryService>();
 
         if (!RenderMudProviders) 
             return;
@@ -131,6 +133,8 @@ public class ComponentTestBase : BunitContext
 
         return fromAttribute.Concat(fromCustomFeature).Distinct().ToArray();
     }
+
+    protected virtual Messentra.Features.Explorer.Summary.MessageSummaryStore CreateSummaryStore() => new();
 
     private void RegisterResourceSelector()
     {

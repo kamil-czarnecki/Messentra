@@ -1,0 +1,22 @@
+<MudDialog Class="replay-confirmation-dialog">
+    <TitleContent>
+        <MudText Typo="Typo.h6">Replay @Selection.SequenceNumbers.Count dead-lettered messages?</MudText>
+    </TitleContent>
+    <DialogContent>
+        <MudStack Spacing="2">
+            <MudText Typo="Typo.body2" Class="font-weight-bold">@Selection.Title</MudText>
+            <MudText Typo="Typo.body2">Summary from @ScannedAtUtc.ToLocalTime().ToString("HH:mm").</MudText>
+            @if (AutoForwardedCount > 0)
+            {
+                <MudAlert Severity="Severity.Warning" Dense="true">
+                    @AutoForwardedCount of these messages arrived via auto-forwarding from another entity and will be skipped.
+                </MudAlert>
+            }
+            <MudText Typo="Typo.body2">A Replay job will be created. @TargetSentence You can follow progress on the Jobs page.</MudText>
+        </MudStack>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="@Cancel">Cancel</MudButton>
+        <MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="@Confirm">Create replay job</MudButton>
+    </DialogActions>
+</MudDialog>

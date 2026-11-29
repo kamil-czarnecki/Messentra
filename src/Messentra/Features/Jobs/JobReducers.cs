@@ -1,3 +1,4 @@
+using Messentra.Features.Jobs.ReplayMessages;
 using System.Text.Json;
 using Fluxor;
 using Messentra.Features.Jobs.ExportMessages;
@@ -44,6 +45,9 @@ public static class JobReducers
                                     ? new JobOutput.ExportSelectedMessagesJobOutput(export.PathToJson)
                                     : job.Output,
                                 nameof(ImportMessagesJob) => null,
+                                nameof(ReplayMessagesJob) => JsonSerializer.Deserialize<ReplayMessagesJobResponse>(action.Update.OutputRaw, DatabaseJsonSerializerOptions.Default) is { } replay
+                                    ? new JobOutput.ReplayMessagesJobOutput(replay.Replayed, replay.Failed, replay.NotFound, replay.Unreachable, replay.Skipped, replay.FirstFailure)
+                                    : job.Output,
                                 _ => job.Output
                             }
                     }

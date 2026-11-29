@@ -581,6 +581,24 @@ public sealed class AzureServiceBusQueueMessagesProviderShould
         body.Bytes.ToArray().ShouldBe(bodyBytes);
     }
 
+    [Fact]
+    public async Task Get_MapsDeadLetterSource()
+    {
+        // Arrange
+        var info = new ConnectionInfo.ConnectionString(ConnectionString);
+        var options = new FetchMessagesOptions(FetchMode.Peek, FetchReceiveMode.PeekLock, 1, null, TimeSpan.FromSeconds(10), SubQueue.DeadLetter);
+        var message = ServiceBusModelFactory.ServiceBusReceivedMessage(messageId: "fwd", sequenceNumber: 1, deadLetterSource: "other-queue");
+        _receiver
+            .Setup(x => x.PeekMessagesAsync(1, null, It.IsAny<CancellationToken>()))
+            .ReturnsAsync([message]);
+
+        // Act
+        var result = await _sut.Get(info, QueueName, options, CancellationToken.None);
+
+        // Assert
+        result.Single().Message.BrokerProperties.DeadLetterSource.ShouldBe("other-queue");
+    }
+
     private static IReadOnlyList<ServiceBusReceivedMessage> CreateMessages(int count, long startSequenceNumber = 0) =>
         Enumerable.Range(0, count)
             .Select(i => ServiceBusModelFactory.ServiceBusReceivedMessage(

@@ -49,7 +49,21 @@
                                 </MudChip>
                             }
                         </MudTd>
-                        <MudTd DataLabel="Stage">@context.StageProgress.Stage</MudTd>
+                        <MudTd DataLabel="Stage">
+                            <div class="job-stage-name">@context.StageProgress.Stage</div>
+                            @if (context is { Status: JobStatus.Completed or JobStatus.Failed, Output: JobOutput.ReplayMessagesJobOutput replay })
+                            {
+                                <div class="job-replay-result job-stage-detail">Replayed @replay.Replayed · Failed @replay.Failed · Not found @replay.NotFound · Not reachable @replay.Unreachable · Skipped @replay.Skipped</div>
+                                @if (replay.Unreachable > 0)
+                                {
+                                    <div class="job-replay-unreachable job-stage-detail job-stage-warning">@replay.Unreachable messages are still in the dead-letter queue but behind too many other dead-lettered messages, which Service Bus doesn't hand out while they're locked. Replay or clear the other rows in front of them, then run this replay again.</div>
+                                }
+                                @if (replay.FirstFailure is not null)
+                                {
+                                    <div class="job-replay-failure job-stage-detail job-stage-error">First failure: @replay.FirstFailure</div>
+                                }
+                            }
+                        </MudTd>
                         <MudTd DataLabel="Progress">
                             <MudStack Spacing="1">
                                 <MudProgressLinear Color="Color.Primary" Value="@context.StageProgress.Progress" Min="0" Max="100" />

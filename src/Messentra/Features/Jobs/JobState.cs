@@ -1,3 +1,4 @@
+using Messentra.Features.Jobs.ReplayMessages;
 using Fluxor;
 using Messentra.Domain;
 using Messentra.Features.Jobs.ExportMessages;
@@ -49,6 +50,10 @@ public sealed record JobListItem(
         job switch
         {
             ImportMessagesJob => null,
+            ReplayMessagesJob replayMessagesJob =>
+                replayMessagesJob.Output is { } replay
+                    ? new JobOutput.ReplayMessagesJobOutput(replay.Replayed, replay.Failed, replay.NotFound, replay.Unreachable, replay.Skipped, replay.FirstFailure)
+                    : null,
             ExportMessagesJob exportMessagesJob =>
                 exportMessagesJob.Output is null
                     ? null
@@ -65,4 +70,5 @@ public abstract record JobOutput
 {
     public sealed record ExportMessagesJobOutput(string FilePath) : JobOutput;
     public sealed record ExportSelectedMessagesJobOutput(string FilePath) : JobOutput;
+    public sealed record ReplayMessagesJobOutput(int Replayed, int Failed, int NotFound, int Unreachable, int Skipped, string? FirstFailure) : JobOutput;
 }

@@ -3,6 +3,7 @@ using Mediator;
 using Messentra.Features.Jobs.DeleteJob;
 using Messentra.Features.Jobs.EnqueueJob;
 using Messentra.Features.Jobs.ExportMessages.CreateExportMessagesJob;
+using Messentra.Features.Jobs.ReplayMessages.CreateReplayMessagesJob;
 using Messentra.Features.Jobs.ExportSelectedMessages.CreateExportSelectedMessagesJob;
 using Messentra.Features.Jobs.GetJobs;
 using Messentra.Features.Jobs.ImportMessages.CreateImportMessagesJob;
@@ -101,6 +102,22 @@ public sealed class JobEffects
         {
             _logger.LogError(ex, "Failed to enqueue export messages job.");
             dispatcher.Dispatch(new EnqueueExportMessagesFailureAction());
+        }
+    }
+
+    [EffectMethod]
+    public async Task HandleEnqueueReplayMessages(EnqueueReplayMessagesAction action, IDispatcher dispatcher)
+    {
+        try
+        {
+            var job = await _mediator.Send(new CreateReplayMessagesJobCommand(action.Request), CancellationToken.None);
+            dispatcher.Dispatch(new JobCreatedAction(job));
+            await _mediator.Send(new EnqueueJobCommand(job.Id), CancellationToken.None);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to enqueue replay messages job.");
+            dispatcher.Dispatch(new EnqueueReplayMessagesFailureAction());
         }
     }
 
