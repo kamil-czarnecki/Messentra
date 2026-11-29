@@ -51,7 +51,7 @@ public sealed class ConnectionDialogShould : ComponentTestBase
         // Assert
         cut.Markup.ShouldContain("Test Connection");
         cut.Markup.ShouldContain("Update");
-        cut.Markup.ShouldNotContain("Add");
+        cut.FindAll("button").ShouldNotContain(button => button.TextContent.Trim() == "Add");
         cut.Markup.ShouldContain("Connection String");
     }
 
