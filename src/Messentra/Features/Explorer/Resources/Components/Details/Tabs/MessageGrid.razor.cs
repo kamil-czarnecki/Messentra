@@ -621,9 +621,17 @@ public partial class MessageGrid : IDisposable
                                             successful.Add(message);
                                     }
                                 }
-                                catch
+                                catch (Exception ex)
                                 {
-                                    // ignored
+                                    // The copy was sent but the original stays on the broker (e.g. its lock
+                                    // expired) - report it as failed so the duplicate does not go unnoticed.
+                                    Interlocked.Decrement(ref succeeded);
+                                    Interlocked.Increment(ref failed);
+                                    lock (addedSuccessfulSequenceNumbers)
+                                    {
+                                        failedId = message.Message.BrokerProperties.SequenceNumber.ToString();
+                                        failedReason = $"Resent, but completing the original message failed: {ex.Message}";
+                                    }
                                 }
                             });
                     }

@@ -1,3 +1,6 @@
+using Messentra.Features.Layout.State;
+using ServiceBusException = Azure.Messaging.ServiceBus.ServiceBusException;
+using ServiceBusFailureReason = Azure.Messaging.ServiceBus.ServiceBusFailureReason;
 using Bunit;
 using Mediator;
 using Messentra.Domain;
@@ -211,6 +214,49 @@ public sealed class MessageGridShould : ComponentTestBase
         {
             MockMediator.Verify(x => x.Send(It.IsAny<SendMessagesCommand>(), It.IsAny<CancellationToken>()), Times.Once);
             contextMock.Verify(x => x.Complete(It.IsAny<CancellationToken>()), Times.Once);
+        });
+    }
+
+    [Fact]
+    public async Task ResendWithAutoCompleteLogsWarningWhenCompletingOriginalMessageFails()
+    {
+        // Arrange
+        var contextMock = new Mock<IServiceBusMessageContext>();
+        contextMock
+            .Setup(x => x.Complete(It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new ServiceBusException("The lock supplied is invalid.", ServiceBusFailureReason.MessageLockLost));
+        var message = BuildServiceBusMessage(contextMock, "lock-lost-msg");
+        SetupFetchResponse(message);
+
+        MockMediator
+            .Setup(x => x.Send(It.IsAny<SendMessagesCommand>(), It.IsAny<CancellationToken>()))
+            .Returns(ValueTask.FromResult(new SendMessagesResult(
+                TotalCount: 1,
+                SentCount: 1,
+                SentSequenceNumbers: new HashSet<long> { 1 },
+                Errors: [])));
+
+        var cut = RenderMessageGrid(BuildQueueNode(), SubQueue.DeadLetter);
+
+        // Act
+        await FetchMessagesThroughUi(cut, FetchMode.Receive);
+        await cut.WaitForAssertionAsync(() => cut.Markup.ShouldContain("lock-lost-msg"));
+        SelectFirstMessageInGrid(cut);
+        cut.FindAll("button").Single(x => x.TextContent.Trim() == "Resend").Click();
+        await MudDialog.Find("button:contains('Resend All')").ClickAsync();
+
+        // Assert
+        await cut.WaitForAssertionAsync(() =>
+        {
+            contextMock.Verify(x => x.Complete(It.IsAny<CancellationToken>()), Times.Once);
+            MockDispatcher.Verify(
+                x => x.Dispatch(It.Is<LogActivityAction>(a =>
+                    a.Log.Level == "Warning" && a.Log.Message.Contains("Failed: 1"))),
+                Times.Once);
+            MockDispatcher.Verify(
+                x => x.Dispatch(It.Is<LogActivityAction>(a =>
+                    a.Log.Level == "Info" && a.Log.Message.StartsWith("Resent"))),
+                Times.Never);
         });
     }
 
