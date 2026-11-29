@@ -85,22 +85,8 @@ WebApplication? webApplication = null;
 
 builder.UseElectron(args, async () =>
 {
-    // Splash screen
-    var splashOptions = new BrowserWindowOptions
-    {
-        Width = 400,
-        Height = 300,
-        Frame = false,
-        Movable = false,
-        AlwaysOnTop = true,
-        Show = true,
-        IsRunningBlazor = false
-    };
-    var splash = await Electron.WindowManager.CreateWindowAsync(splashOptions);
-    var splashUrl = new Uri(Path.Combine(builder.Environment.WebRootPath, "splash.html")).AbsoluteUri;
-    splash.LoadURL(splashUrl);
-
-    // Main window
+    // Main window - must be created first: the Electron host remembers the options of the first window
+    // and reuses them when it recreates the main window on macOS (Dock click after all windows were closed).
     var options = new BrowserWindowOptions
     {
         Title = "Messentra",
@@ -143,10 +129,31 @@ builder.UseElectron(args, async () =>
             await browserWindow.WebContents.Session.LoadExtensionAsync(extensionPath);
     }
 
+    // Splash screen
+    var splashOptions = new BrowserWindowOptions
+    {
+        Width = 400,
+        Height = 300,
+        Frame = false,
+        Movable = false,
+        AlwaysOnTop = true,
+        Show = true,
+        IsRunningBlazor = false
+    };
+    var splashUrl = new Uri(Path.Combine(builder.Environment.WebRootPath, "splash.html")).AbsoluteUri;
+    var splash = await Electron.WindowManager.CreateWindowAsync(splashOptions, splashUrl);
+
     browserWindow.OnReadyToShow += () =>
     {
         splash.Close();
         browserWindow.Show();
+    };
+
+    // macOS: the main window is recreated (hidden, Show = false) when the app is activated again
+    // after all windows were closed - the startup callback does not run again, so show it here.
+    Electron.WindowManager.MainWindowRecreated += recreatedWindow =>
+    {
+        recreatedWindow.OnReadyToShow += recreatedWindow.Show;
     };
 });
 
