@@ -216,11 +216,6 @@ public partial class MessageGrid : IDisposable
         _actionOngoing = false;
     }
 
-    private void LogCanceledOperation(string operation)
-    {
-        LogActivity("Warning", $"{operation} canceled for '{ResourceName}'.");
-    }
-
     private void LogActivity(string level, string message)
     {
         _dispatcher.Dispatch(new LogActivityAction(new ActivityLogEntry(
@@ -464,28 +459,39 @@ public partial class MessageGrid : IDisposable
 
             var optionsWithSubQueue = optionsData with { SubQueue = SubQueue };
             var cancellationToken = _resourceOperationCts.Token;
+            var resourceName = ResourceName;
 
             try
             {
-                LogActivity("Debug", $"Fetching messages from '{ResourceName}'...");
+                LogActivity("Debug", $"Fetching messages from '{resourceName}'...");
 
-                _messages = await FetchMessagesForCurrentResource(optionsWithSubQueue, cancellationToken);
+                var fetchedMessages = await FetchMessagesForCurrentResource(optionsWithSubQueue, cancellationToken);
 
+                // Canceled by navigating to another resource: never show these messages in that resource's grid
                 if (cancellationToken.IsCancellationRequested)
                 {
-                    LogCanceledOperation("Fetching messages");
+                    LogActivity("Warning", $"Fetching messages canceled for '{resourceName}'.");
+
+                    if (optionsWithSubQueue is { Mode: FetchMode.Receive, ReceiveMode: FetchReceiveMode.ReceiveAndDelete } &&
+                        fetchedMessages.Count > 0)
+                    {
+                        LogActivity("Warning",
+                            $"{fetchedMessages.Count} message(s) already received and deleted from '{resourceName}' were discarded.");
+                    }
+
                     return;
                 }
 
-                LogActivity("Info", $"Fetched {_messages.Count} message(s) from '{ResourceName}'.");
+                _messages = fetchedMessages;
+                LogActivity("Info", $"Fetched {_messages.Count} message(s) from '{resourceName}'.");
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
-                LogCanceledOperation("Fetching messages");
+                LogActivity("Warning", $"Fetching messages canceled for '{resourceName}'.");
             }
             catch (Exception ex)
             {
-                LogActivity("Error", $"Fetching messages from '{ResourceName}' failed: {ex.Message}");
+                LogActivity("Error", $"Fetching messages from '{resourceName}' failed: {ex.Message}");
             }
             finally
             {

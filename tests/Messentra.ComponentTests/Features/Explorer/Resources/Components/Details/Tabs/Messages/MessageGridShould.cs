@@ -1,3 +1,4 @@
+using Messentra.Features.Layout.State;
 using Bunit;
 using Mediator;
 using Messentra.Domain;
@@ -157,6 +158,40 @@ public sealed class MessageGridShould : ComponentTestBase
 
         // Assert
         cut.Markup.ShouldNotContain("other-resource-msg");
+    }
+
+    [Fact]
+    public async Task NotShowMessagesInNewResourceWhenNavigatingDuringReceiveAndDeleteFetch()
+    {
+        // Arrange
+        var pendingFetch = new TaskCompletionSource<IReadOnlyCollection<ServiceBusMessage>>();
+        MockMediator
+            .Setup(x => x.Send(It.IsAny<FetchQueueMessagesQuery>(), It.IsAny<CancellationToken>()))
+            .Returns(new ValueTask<IReadOnlyCollection<ServiceBusMessage>>(pendingFetch.Task));
+        var cut = RenderMessageGrid(BuildQueueNode(queueName: "queue-a"));
+
+        // Act
+        cut.FindAll("button").First(x => x.TextContent.Trim() == "Fetch").Click();
+        await cut.WaitForAssertionAsync(() =>
+            MudDialog.FindAll(".mud-toggle-item").Count.ShouldBeGreaterThan(0));
+        await MudDialog.FindAll(".mud-toggle-item").Last().ClickAsync();
+        await MudDialog.FindAll("input[type='radio']").Last().ClickAsync();
+        await MudDialog.FindAll("button").First(x => x.TextContent.Trim() == "Fetch").ClickAsync();
+        await cut.WaitForAssertionAsync(() =>
+            MockMediator.Verify(x => x.Send(
+                It.Is<FetchQueueMessagesQuery>(q => q.Options.ReceiveMode == FetchReceiveMode.ReceiveAndDelete),
+                It.IsAny<CancellationToken>()), Times.Once));
+
+        await SetResourceNode(cut, BuildQueueNode(queueName: "queue-b"));
+        await cut.InvokeAsync(() => pendingFetch.SetResult([BuildServiceBusMessage(messageId: "late-msg")]));
+
+        // Assert
+        await cut.WaitForAssertionAsync(() =>
+            MockDispatcher.Verify(x => x.Dispatch(It.Is<LogActivityAction>(a =>
+                a.Log.Level == "Warning" &&
+                a.Log.Message.Contains("queue-a") &&
+                a.Log.Message.Contains("1 message(s)"))), Times.Once));
+        cut.Markup.ShouldNotContain("late-msg");
     }
 
     [Fact]
