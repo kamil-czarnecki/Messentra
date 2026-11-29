@@ -9,7 +9,7 @@
 
     <PropertyGroup Label="ElectronNetCommon">
         <Version>0.5.2</Version>
-        <ElectronVersion>41.0.0</ElectronVersion>
+        <ElectronVersion>42.11.18</ElectronVersion>
         <ElectronBuilderVersion>26.8.1</ElectronBuilderVersion>
         <ElectronSingleInstance>true</ElectronSingleInstance>
         <ElectronPackageId>$(MSBuildProjectName.Replace(".", "-").ToLower())</ElectronPackageId>
@@ -32,26 +32,26 @@
 
     <ItemGroup>
       <PackageReference Include="Azure.Identity" Version="1.21.0" />
-      <PackageReference Include="Azure.Messaging.ServiceBus" Version="7.20.1" />
-      <PackageReference Include="ElectronNET.Core" Version="0.4.1" />
-      <PackageReference Include="ElectronNET.Core.AspNet" Version="0.4.1" />
-      <PackageReference Include="FluentValidation" Version="12.1.1" />
-      <PackageReference Include="FluentValidation.DependencyInjectionExtensions" Version="12.1.1" />
-      <PackageReference Include="Fluxor.Blazor.Web" Version="6.9.0" />
-      <PackageReference Include="Fluxor.Blazor.Web.ReduxDevTools" Version="6.9.0" />
+      <PackageReference Include="Azure.Messaging.ServiceBus" Version="7.21.0" />
+      <PackageReference Include="ElectronNET.Core" Version="0.7.0" />
+      <PackageReference Include="ElectronNET.Core.AspNet" Version="0.7.0" />
+      <PackageReference Include="FluentValidation" Version="12.2.0" />
+      <PackageReference Include="FluentValidation.DependencyInjectionExtensions" Version="12.2.0" />
+      <PackageReference Include="Fluxor.Blazor.Web" Version="6.11.0" />
+      <PackageReference Include="Fluxor.Blazor.Web.ReduxDevTools" Version="6.11.0" />
       <PackageReference Include="Mediator.Abstractions" Version="3.0.2" />
       <PackageReference Include="Mediator.SourceGenerator" Version="3.0.2">
         <PrivateAssets>all</PrivateAssets>
         <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
       </PackageReference>
-      <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.7">
+      <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.15">
         <PrivateAssets>all</PrivateAssets>
         <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
       </PackageReference>
-      <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="10.0.7" />
-      <PackageReference Include="Microsoft.Identity.Client" Version="4.83.3" />
+      <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="10.0.15" />
+      <PackageReference Include="Microsoft.Identity.Client" Version="4.92.0" />
       <PackageReference Include="ModelContextProtocol.AspNetCore" Version="1.2.0" />
-      <PackageReference Include="MudBlazor" Version="9.4.0" />
+      <PackageReference Include="MudBlazor" Version="9.14.0" />
       <PackageReference Include="OneOf" Version="3.0.271" />
       <PackageReference Include="OneOf.SourceGenerator" Version="3.0.271">
           <PrivateAssets>all</PrivateAssets>

@@ -85,22 +85,8 @@ WebApplication? webApplication = null;
 
 builder.UseElectron(args, async () =>
 {
-    // Splash screen
-    var splashOptions = new BrowserWindowOptions
-    {
-        Width = 400,
-        Height = 300,
-        Frame = false,
-        Movable = false,
-        AlwaysOnTop = true,
-        Show = true,
-        IsRunningBlazor = false
-    };
-    var splash = await Electron.WindowManager.CreateWindowAsync(splashOptions);
-    var splashUrl = new Uri(Path.Combine(builder.Environment.WebRootPath, "splash.html")).AbsoluteUri;
-    splash.LoadURL(splashUrl);
-
-    // Main window
+    // Main window - must be created first: the Electron host remembers the options of the first window
+    // and reuses them when it recreates the main window on macOS (Dock click after all windows were closed).
     var options = new BrowserWindowOptions
     {
         Title = "Messentra",
@@ -136,6 +122,24 @@ builder.UseElectron(args, async () =>
     
     var browserWindow = await Electron.WindowManager.CreateWindowAsync(options);
 
+    // Subscribe right away: the Electron host caches an early ready-to-show under the most recently
+    // created window, so subscribing after the splash exists could miss the main window's readiness.
+    // The main window may become ready before or after the splash is created - handle both orders.
+    var splashLock = new Lock();
+    BrowserWindow? splash = null;
+    var isMainWindowReady = false;
+
+    browserWindow.OnReadyToShow += () =>
+    {
+        lock (splashLock)
+        {
+            isMainWindowReady = true;
+            splash?.Close();
+        }
+
+        browserWindow.Show();
+    };
+
     if (builder.Environment.IsDevelopment())
     {
         var extensionPath = builder.Configuration["ReduxDevTools:ExtensionPath"];
@@ -143,10 +147,33 @@ builder.UseElectron(args, async () =>
             await browserWindow.WebContents.Session.LoadExtensionAsync(extensionPath);
     }
 
-    browserWindow.OnReadyToShow += () =>
+    // Splash screen
+    var splashOptions = new BrowserWindowOptions
     {
-        splash.Close();
-        browserWindow.Show();
+        Width = 400,
+        Height = 300,
+        Frame = false,
+        Movable = false,
+        AlwaysOnTop = true,
+        Show = true,
+        IsRunningBlazor = false
+    };
+    var splashUrl = new Uri(Path.Combine(builder.Environment.WebRootPath, "splash.html")).AbsoluteUri;
+    var createdSplash = await Electron.WindowManager.CreateWindowAsync(splashOptions, splashUrl);
+
+    lock (splashLock)
+    {
+        if (isMainWindowReady)
+            createdSplash.Close();
+        else
+            splash = createdSplash;
+    }
+
+    // macOS: the main window is recreated (hidden, Show = false) when the app is activated again
+    // after all windows were closed - the startup callback does not run again, so show it here.
+    Electron.WindowManager.MainWindowRecreated += recreatedWindow =>
+    {
+        recreatedWindow.OnReadyToShow += recreatedWindow.Show;
     };
 });
 
