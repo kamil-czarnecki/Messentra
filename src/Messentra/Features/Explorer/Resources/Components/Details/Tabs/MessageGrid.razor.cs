@@ -595,11 +595,33 @@ public partial class MessageGrid : IDisposable
 
                 var succeeded = 0;
                 var failed = 0;
-                string? failedId = null;
-                string? failedReason = null;
                 var selectedBySequenceNumber = selectedList
                     .ToDictionary(x => x.Message.BrokerProperties.SequenceNumber);
                 var addedSuccessfulSequenceNumbers = new HashSet<long>();
+
+                // Counter changes and their progress report happen under one lock, so every report is a consistent
+                // snapshot (the dialog drops updates whose total goes backwards) and reports are posted in order.
+                // Like RunParallelAction, every failure is reported in its own update so the dialog lists each one.
+                var progressLock = new Lock();
+
+                void ReportProgress(int sentDelta = 0, int failedDelta = 0, string? failedMessageId = null, string? failedReason = null)
+                {
+                    lock (progressLock)
+                    {
+                        succeeded += sentDelta;
+                        failed += failedDelta;
+                        progress.Report(new ActionProgressUpdate(
+                            succeeded,
+                            failed,
+                            Math.Max(0, count - succeeded - failed),
+                            failedMessageId,
+                            failedReason));
+                    }
+                }
+
+                string FailedMessageId(long sequenceNumber) =>
+                    selectedBySequenceNumber.GetValueOrDefault(sequenceNumber)?.Message.BrokerProperties.MessageId
+                    ?? sequenceNumber.ToString();
 
                 progress.Report(new ActionProgressUpdate(0, 0, count));
 
@@ -610,8 +632,15 @@ public partial class MessageGrid : IDisposable
                     var resendResult = await _mediator.Send(
                         new SendMessagesCommand(ResourceTreeNode, batchChunk), ct);
 
-                    succeeded += resendResult.SentCount;
-                    failed += resendResult.FailedCount;
+                    // With auto-complete a resend only succeeds once its original is completed, so sent messages stay
+                    // pending until then (a cancellation must not leave not-completed originals counted as successes)
+                    ReportProgress(autoComplete ? 0 : resendResult.SentCount, resendResult.FailedCount);
+
+                    foreach (var error in resendResult.Errors)
+                        ReportProgress(failedMessageId: FailedMessageId(error.SourceSequenceNumber), failedReason: error.Message);
+
+                    if (resendResult.FailedCount > 0 && resendResult.Errors.Count == 0)
+                        ReportProgress(failedMessageId: "unknown", failedReason: "Unknown error");
 
                     var chunkResentMessages = resendResult.SentSequenceNumbers
                         .Select(selectedBySequenceNumber.GetValueOrDefault)
@@ -636,10 +665,21 @@ public partial class MessageGrid : IDisposable
                                         if (addedSuccessfulSequenceNumbers.Add(sequenceNumber))
                                             successful.Add(message);
                                     }
+
+                                    ReportProgress(sentDelta: 1);
                                 }
-                                catch
+                                catch (OperationCanceledException) when (ct.IsCancellationRequested)
                                 {
-                                    // ignored
+                                    throw;
+                                }
+                                catch (Exception ex)
+                                {
+                                    // The copy was sent but the original stays on the broker (e.g. its lock
+                                    // expired) - report it as failed so the duplicate does not go unnoticed.
+                                    ReportProgress(
+                                        failedDelta: 1,
+                                        failedMessageId: FailedMessageId(message.Message.BrokerProperties.SequenceNumber),
+                                        failedReason: $"Resent, but completing the original message failed: {ex.Message}");
                                 }
                             });
                     }
@@ -653,19 +693,7 @@ public partial class MessageGrid : IDisposable
                         }
                     }
 
-                    if (resendResult.FailedCount > 0)
-                    {
-                        var firstError = resendResult.Errors.FirstOrDefault();
-                        failedId = firstError?.SourceSequenceNumber.ToString() ?? "unknown";
-                        failedReason = firstError?.Message ?? "Unknown error";
-                    }
-
-                    progress.Report(new ActionProgressUpdate(
-                        succeeded,
-                        failed,
-                        Math.Max(0, count - succeeded - failed),
-                        failedId,
-                        failedReason));
+                    ReportProgress();
                 }
 
 
