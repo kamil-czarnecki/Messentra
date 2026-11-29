@@ -58,6 +58,24 @@ Available actions depend on the fetch mode:
 - **Abandon** *(PeekLock only)* - release the lock so message(s) become available again
 - **Dead-Letter** *(PeekLock only)* - move message(s) to the dead-letter sub-queue
 
+### 📊 Message Summary *(experimental)*
+A **Summary** tab on every queue and subscription shows what's in the **Active** or **Dead-letter** sub-queue at a glance, without locking or removing anything (messages are peeked).
+
+- **Group by** any broker property (e.g. `Subject`, `CorrelationId`, `DeliveryCount`) or application property (e.g. `PayloadTypeId`); combine several fields into one group key
+- **Counts and percentages** per group; dead-letter groups expand into a breakdown by **reason and error description**
+- **Scan N messages** from the oldest, then **Scan next N** to continue deeper or **Rescan** to start over; a scan keeps running in the background while you switch tabs and can be cancelled
+- **Show messages** - read-only list of every scanned message in a group (or reason), with body and properties
+- **Replay** *(dead-letter only)* - sends a whole group (or reason) back to its queue, or to the topic for a subscription, and completes the originals. Runs as a background job on the Jobs page with progress and a result breakdown (*Replayed · Failed · Not found · Not reachable · Skipped*)
+
+Replay details:
+- Each copy gets a new Message ID and drops the dead-letter properties; copies are sent and originals completed in **one transaction per batch**, so a message is never lost or duplicated
+- Progress is saved after every batch, so pause, resume, retries and app restarts continue with only the remaining messages
+- Messages that were auto-forwarded from another entity are skipped
+- Not available on partitioned entities
+- Service Bus stops handing out dead-lettered messages once roughly 4,500 are locked by one receiver; group members behind that many other messages are reported as **Not reachable** - replay or clear the groups in front of them, then run the replay again
+
+Scanned summaries are kept only for the selected resource; message bodies share a 500 MB in-memory budget (beyond it, bodies are peeked again when opened).
+
 ### 📤 Send Message
 Send a message to any queue or topic. Supports **JSON** (with one-click formatting) and **Plain Text** bodies, all standard broker properties (Label, Message ID, Correlation ID, Partition Key, Session ID, Scheduled Enqueue Time, TTL, and more), and custom application properties as key/value pairs.
 
