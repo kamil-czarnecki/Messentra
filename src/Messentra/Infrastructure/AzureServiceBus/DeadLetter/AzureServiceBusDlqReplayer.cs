@@ -81,7 +81,9 @@ public sealed class AzureServiceBusDlqReplayer(IAzureServiceBusClientFactory cli
                     }
                     else
                     {
+                        // Held until its send batch commits, so it's abandoned if the run stops before that
                         targets.Add(message);
+                        run.Hold(message, now);
                     }
                 }
 
@@ -159,6 +161,8 @@ public sealed class AzureServiceBusDlqReplayer(IAzureServiceBusClientFactory cli
                 continue;
             }
 
+            foreach (var message in chunk)
+                run.ReleaseIfHeld(message.SequenceNumber);
             run.Replayed.AddRange(chunk.Select(m => m.SequenceNumber));
             await onBatchCommitted(run.Result(notFound: 0, unreachable: 0));
         }
@@ -172,6 +176,7 @@ public sealed class AzureServiceBusDlqReplayer(IAzureServiceBusClientFactory cli
     {
         foreach (var message in messages)
         {
+            run.ReleaseIfHeld(message.SequenceNumber);
             run.Failures.Add(new DlqReplayFailure(message.SequenceNumber, reason));
             await TryAbandon(receiver, message);
         }

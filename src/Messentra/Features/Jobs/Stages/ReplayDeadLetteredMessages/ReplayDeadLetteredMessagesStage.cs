@@ -45,7 +45,9 @@ public sealed class ReplayDeadLetteredMessagesStage<TJob>(IAzureServiceBusDlqRep
                 var merged = Merge(previous, batchProgress);
                 job.RecordReplayProgress(merged);
                 job.UpdateProgress(Stage, Percent(merged.HandledSequenceNumbers!.Count, total));
-                await dbContext.SaveChangesAsync(ct);
+                // The batch is already committed in Service Bus: save it even while the job is being cancelled, or a
+                // restart would count these messages as not found
+                await dbContext.SaveChangesAsync(CancellationToken.None);
             },
             ct);
 
@@ -55,7 +57,7 @@ public sealed class ReplayDeadLetteredMessagesStage<TJob>(IAzureServiceBusDlqRep
             // Fail the stage so the job's retries (and later Resume) replay the failed messages; the replayed ones are
             // saved as handled, so they aren't sent again
             job.RecordReplayProgress(merged);
-            await dbContext.SaveChangesAsync(ct);
+            await dbContext.SaveChangesAsync(CancellationToken.None);
             throw new InvalidOperationException(
                 $"{merged.Failed} of {total} messages failed to replay. First failure: {merged.FirstFailure}");
         }

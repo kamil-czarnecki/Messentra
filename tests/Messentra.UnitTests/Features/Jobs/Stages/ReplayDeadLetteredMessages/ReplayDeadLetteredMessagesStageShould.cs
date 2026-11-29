@@ -118,6 +118,31 @@ public sealed class ReplayDeadLetteredMessagesStageShould : InMemoryDbTestBase
     }
 
     [Fact]
+    public async Task SaveCommittedProgress_EvenWhenTheJobIsBeingCancelled()
+    {
+        // Arrange
+        var job = await SavedJob(CreateReplayMessagesJobCommandHandlerShould.Request([1, 2, 3]));
+        using var cts = new CancellationTokenSource();
+        _replayer
+            .Setup(x => x.Replay(It.IsAny<ConnectionInfo>(), It.IsAny<DlqReplaySource>(), It.IsAny<IReadOnlyCollection<long>>(),
+                It.IsAny<int>(), It.IsAny<TimeSpan>(), It.IsAny<Func<DlqReplayResult, Task>>(), It.IsAny<CancellationToken>()))
+            .Returns(async (ConnectionInfo _, DlqReplaySource _, IReadOnlyCollection<long> _, int _, TimeSpan _, Func<DlqReplayResult, Task> onBatch, CancellationToken _) =>
+            {
+                await cts.CancelAsync();
+                await onBatch(Result(replayed: [1, 2]));
+                throw new OperationCanceledException(cts.Token);
+            });
+
+        // Act
+        await Should.ThrowAsync<OperationCanceledException>(() => Sut().Run(job, cts.Token));
+
+        // Assert
+        DbContext.ChangeTracker.Clear();
+        var saved = await DbContext.Set<ReplayMessagesJob>().SingleAsync(TestContext.Current.CancellationToken);
+        saved.Output!.HandledSequenceNumbers.ShouldBe([1L, 2L], ignoreOrder: true);
+    }
+
+    [Fact]
     public async Task ContinueFromSavedProgress_WithoutCountingReplayedMessagesAsNotFound()
     {
         // Arrange

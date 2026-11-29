@@ -287,6 +287,44 @@ public sealed class AzureServiceBusDlqReplayerShould
     }
 
     [Fact]
+    public async Task AbandonUnsentTargetsButNotCommittedOnes_WhenSavingProgressFailsMidBatch()
+    {
+        // Arrange
+        _messagesPerSendBatch = 1;
+        _batches.Enqueue([Received(1), Received(2), Received(3)]);
+
+        // Act
+        await Should.ThrowAsync<InvalidOperationException>(() => _sut.Replay(
+            _info, new DlqReplaySource.Queue(QueueName), [1, 2, 3], 100, LockDuration,
+            _ => throw new InvalidOperationException("database is locked"), CancellationToken.None));
+
+        // Assert
+        _calls.ShouldNotContain("abandon:1");
+        _calls.ShouldContain("abandon:2");
+        _calls.ShouldContain("abandon:3");
+    }
+
+    [Fact]
+    public async Task AbandonUnsentTargetsButNotCommittedOnes_WhenCancelledMidBatch()
+    {
+        // Arrange
+        _messagesPerSendBatch = 1;
+        _batches.Enqueue([Received(1), Received(2), Received(3)]);
+        var sends = 0;
+        _sender
+            .Setup(x => x.SendMessagesAsync(It.IsAny<ServiceBusMessageBatch>(), It.IsAny<CancellationToken>()))
+            .Returns(() => ++sends == 2 ? Task.FromException(new OperationCanceledException()) : Task.CompletedTask);
+
+        // Act
+        await Should.ThrowAsync<OperationCanceledException>(() => Replay([1, 2, 3]));
+
+        // Assert
+        _calls.ShouldNotContain("abandon:1");
+        _calls.ShouldContain("abandon:2");
+        _calls.ShouldContain("abandon:3");
+    }
+
+    [Fact]
     public async Task FailAMessageTooLargeToSendOnItsOwn_AndReplayTheRest()
     {
         // Arrange
