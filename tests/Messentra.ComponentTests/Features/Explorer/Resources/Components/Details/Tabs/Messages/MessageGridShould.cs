@@ -598,6 +598,7 @@ public sealed class MessageGridShould : ComponentTestBase
     {
         // Arrange
         var startedCompletes = 0;
+        var bothCompletesStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var releaseCompletes = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         ServiceBusMessage BuildGatedMessage(string messageId, long sequenceNumber)
         {
@@ -606,7 +607,8 @@ public sealed class MessageGridShould : ComponentTestBase
                 .Setup(x => x.Complete(It.IsAny<CancellationToken>()))
                 .Returns(async () =>
                 {
-                    Interlocked.Increment(ref startedCompletes);
+                    if (Interlocked.Increment(ref startedCompletes) == 2)
+                        bothCompletesStarted.SetResult();
                     await releaseCompletes.Task;
                 });
             return BuildServiceBusMessage(context, messageId, sequenceNumber);
@@ -629,7 +631,8 @@ public sealed class MessageGridShould : ComponentTestBase
         await SelectAllMessagesInGrid(cut, 2);
         cut.FindAll("button").Single(x => x.TextContent.Trim() == "Resend").Click();
         await MudDialog.Find("button:contains('Resend All')").ClickAsync();
-        await MudDialog.WaitForAssertionAsync(() => Volatile.Read(ref startedCompletes).ShouldBe(2));
+        // Completes start on the thread pool while nothing re-renders, so wait for the signal, not for a render
+        await bothCompletesStarted.Task.WaitAsync(TimeSpan.FromSeconds(10));
         await MudDialog.InvokeAsync(() => { });
         await MudDialog.InvokeAsync(() => { });
         var countersWhileCompleting = ReadProgressCounters();
