@@ -70,7 +70,7 @@ public sealed class ConnectionsComponentShould : ComponentTestBase
     }
     
     [Fact]
-    public void OpenAddConnectionDialog()
+    public async Task OpenAddConnectionDialog()
     {
         // Arrange
         var cut = Render<ConnectionsComponent>();
@@ -79,11 +79,12 @@ public sealed class ConnectionsComponentShould : ComponentTestBase
         cut.Find("button").Click();
 
         // Assert
-        MudDialog.FindComponent<ConnectionDialog>().ShouldNotBeNull();
+        await MudDialog.WaitForAssertionAsync(() =>
+            MudDialog.FindComponent<ConnectionDialog>().ShouldNotBeNull());
     }
     
     [Fact]
-    public void RenderEditConnectionDialog()
+    public async Task RenderEditConnectionDialog()
     {
         // Arrange
         var state = GetState<ConnectionState>();
@@ -96,11 +97,12 @@ public sealed class ConnectionsComponentShould : ComponentTestBase
         cut.Find("button[title=\"Edit\"]").Click();
 
         // Assert
-        MudDialog.FindComponent<ConnectionDialog>().ShouldNotBeNull();
+        await MudDialog.WaitForAssertionAsync(() =>
+            MudDialog.FindComponent<ConnectionDialog>().ShouldNotBeNull());
     }
     
     [Fact]
-    public void RenderDeleteConnectionDialog()
+    public async Task RenderDeleteConnectionDialog()
     {
         // Arrange
         var state = GetState<ConnectionState>();
@@ -113,6 +115,7 @@ public sealed class ConnectionsComponentShould : ComponentTestBase
         cut.Find("button[title=\"Delete\"]").Click();
 
         // Assert
-        MudDialog.Markup.ShouldContain("Delete Connection");
+        await MudDialog.WaitForAssertionAsync(() =>
+            MudDialog.Markup.ShouldContain("Delete Connection"));
     }
 }
