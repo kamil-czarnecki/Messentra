@@ -207,7 +207,7 @@ public sealed class MessageGridShould : ComponentTestBase
         await MudDialog.Find("button:contains('Resend All')").ClickAsync();
 
         // Assert
-        await cut.WaitForAssertionAsync(() =>
+        await MudDialog.WaitForAssertionAsync(() =>
         {
             MockMediator.Verify(x => x.Send(It.IsAny<SendMessagesCommand>(), It.IsAny<CancellationToken>()), Times.Once);
             contextMock.Verify(x => x.Complete(It.IsAny<CancellationToken>()), Times.Once);
@@ -243,7 +243,7 @@ public sealed class MessageGridShould : ComponentTestBase
         await MudDialog.Find("button:contains('Resend All')").ClickAsync();
 
         // Assert
-        await cut.WaitForAssertionAsync(() =>
+        await MudDialog.WaitForAssertionAsync(() =>
         {
             MockMediator.Verify(x => x.Send(It.IsAny<SendMessagesCommand>(), It.IsAny<CancellationToken>()), Times.Once);
             contextMock.Verify(x => x.Complete(It.IsAny<CancellationToken>()), Times.Never);
@@ -286,7 +286,7 @@ public sealed class MessageGridShould : ComponentTestBase
         await MudDialog.Find("button:contains('Resend All')").ClickAsync();
 
         // Assert
-        await cut.WaitForAssertionAsync(() =>
+        await MudDialog.WaitForAssertionAsync(() =>
         {
             MockMediator.Verify(x => x.Send(It.IsAny<SendMessagesCommand>(), It.IsAny<CancellationToken>()), Times.Once);
             firstContext.Verify(x => x.Complete(It.IsAny<CancellationToken>()), Times.Never);
