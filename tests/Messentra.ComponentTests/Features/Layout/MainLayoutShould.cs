@@ -24,6 +24,18 @@ public sealed class MainLayoutShould : ComponentTestBase
     }
 
     [Fact]
+    public void UseFullWindowWidthForContent()
+    {
+        // Arrange & Act
+        var cut = Render<MainLayout>();
+
+        // Assert
+        var container = cut.Find(".mud-main-content .mud-container");
+        string[] cappedWidths = ["xs", "sm", "md", "lg", "xl", "xxl"];
+        container.ClassList.Intersect(cappedWidths.Select(w => $"mud-container-maxwidth-{w}")).ShouldBeEmpty();
+    }
+
+    [Fact]
     public void RenderActivityLogComponent()
     {
         // Arrange & Act
