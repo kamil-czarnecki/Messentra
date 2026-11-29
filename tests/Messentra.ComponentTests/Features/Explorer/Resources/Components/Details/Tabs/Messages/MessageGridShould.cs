@@ -246,7 +246,7 @@ public sealed class MessageGridShould : ComponentTestBase
         await MudDialog.Find("button:contains('Resend All')").ClickAsync();
 
         // Assert
-        await cut.WaitForAssertionAsync(() =>
+        await MudDialog.WaitForAssertionAsync(() =>
         {
             contextMock.Verify(x => x.Complete(It.IsAny<CancellationToken>()), Times.Once);
             MockDispatcher.Verify(
