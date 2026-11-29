@@ -1,7 +1,7 @@
 namespace Messentra.Features.Explorer.Messages;
 
 public sealed record MessageDto(
-    string Body,
+    MessageBody Body,
     BrokerProperties BrokerProperties,
     IReadOnlyDictionary<string, object> ApplicationProperties);
 

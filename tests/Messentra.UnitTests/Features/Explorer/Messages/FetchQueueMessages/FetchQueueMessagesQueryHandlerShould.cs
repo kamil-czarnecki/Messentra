@@ -153,7 +153,7 @@ public sealed class FetchQueueMessagesQueryHandlerShould
     private static ServiceBusMessage CreateMessage() =>
         new(
             new MessageDto(
-                Body: "{}",
+                Body: MessageBody.FromText("{}"),
                 BrokerProperties: new BrokerProperties(
                     MessageId: Guid.NewGuid().ToString(),
                     SequenceNumber: 1,

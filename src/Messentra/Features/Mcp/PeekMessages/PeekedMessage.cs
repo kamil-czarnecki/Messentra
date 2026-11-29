@@ -14,12 +14,12 @@ public sealed record PeekedMessage(
     string? DeadLetterReason,
     string? DeadLetterErrorDescription,
     string Body,
+    BodyType BodyType,
     IReadOnlyDictionary<string, string> ApplicationProperties)
 {
     internal static PeekedMessage From(ServiceBusMessage message)
     {
         var broker = message.Message.BrokerProperties;
-        var body = message.Message.Body;
 
         return new PeekedMessage(
             broker.MessageId,
@@ -32,7 +32,8 @@ public sealed record PeekedMessage(
             broker.DeliveryCount,
             broker.DeadLetterReason,
             broker.DeadLetterErrorDescription,
-            body,
+            message.Message.Body.Text,
+            message.Message.Body.Type,
             message.Message.ApplicationProperties
                 .ToDictionary(kvp => kvp.Key, kvp => kvp.Value.ToString() ?? string.Empty));
     }

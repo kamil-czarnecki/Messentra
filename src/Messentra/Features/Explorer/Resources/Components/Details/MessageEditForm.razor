@@ -6,6 +6,14 @@
             <MudIcon Icon="@Icons.Material.Filled.Description" Size="Size.Small" Color="Color.Primary"/>
             <MudText Typo="Typo.body2" Class="text-uppercase font-weight-bold">MESSAGE BODY</MudText>
         </MudStack>
+        @if (Model.IsBinaryBody)
+        {
+            <MudText Typo="Typo.caption" Color="Color.Secondary">
+                Binary body (@Model.BinaryBody!.ToMemory().Length bytes), shown as hex and sent unchanged
+            </MudText>
+        }
+        else
+        {
         <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="1">
             <MudSelect T="BodyFormat"
                        @bind-Value="Model.BodyFormat"
@@ -28,12 +36,14 @@
                 <MudText Typo="Typo.body2">Format JSON</MudText>
             </MudButton>
         </MudStack>
+        }
     </MudStack>
     <MudTextField @bind-Value="Model.Body"
                   Variant="Variant.Outlined"
                   Typo="Typo.body2"
                   Lines="8"
                   Margin="Margin.Dense"
+                  ReadOnly="@Model.IsBinaryBody"
                   Placeholder="@(Model.BodyFormat == BodyFormat.Json ? "{ \"key\": \"value\" }" : "Enter message body...")"
                   Immediate="true"/>
     <MudGrid Spacing="3">

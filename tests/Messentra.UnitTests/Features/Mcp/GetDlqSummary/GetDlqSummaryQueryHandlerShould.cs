@@ -248,7 +248,7 @@ public sealed class GetDlqSummaryQueryHandlerShould
         Dictionary<string, object>? appProperties = null)
         => new(
             new MessageDto(
-                Body: body,
+                Body: MessageBody.FromText(body),
                 BrokerProperties: new BrokerProperties(
                     MessageId: Guid.NewGuid().ToString(),
                     SequenceNumber: sequenceNumber,

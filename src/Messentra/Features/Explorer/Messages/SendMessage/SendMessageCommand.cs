@@ -5,7 +5,7 @@ namespace Messentra.Features.Explorer.Messages.SendMessage;
 
 public sealed record SendMessageCommand(
     ResourceTreeNode ResourceTreeNode,
-    string Body,
+    BinaryData Body,
     string? MessageId,
     string? Label,
     string? CorrelationId,

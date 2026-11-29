@@ -49,7 +49,7 @@ public sealed class GetDlqSummaryQueryHandler(
                 .Select(g => new DlqReasonGroup(
                     effectiveGroupBy.Zip(g.Key).ToDictionary(t => t.First, t => t.Second),
                     g.Count(),
-                    g.First().Message.Body))
+                    g.First().Message.Body.Text))
                 .ToList();
 
             return new DlqSummaryResult(messages.Count, nextSeq, groups);

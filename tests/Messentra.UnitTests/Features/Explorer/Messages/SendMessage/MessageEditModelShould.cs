@@ -169,6 +169,38 @@ public sealed class MessageEditModelShould
         command.ApplicationProperties.Keys.ShouldContain("valid");
     }
 
+    [Fact]
+    public void ResendBinaryBodyWithOriginalBytes()
+    {
+        // Arrange
+        byte[] bytes = [0xFF, 0xFE, 0x00, 0x80];
+        var dto = BuildDto(messageBody: MessageBody.FromBytes(BinaryData.FromBytes(bytes)));
+        var model = MessageEditModel.FromMessageDto(dto);
+
+        // Act
+        model.FormatBodyAsJson();
+        var item = model.ToSendMessageBatchItem(1);
+
+        // Assert
+        model.IsBinaryBody.ShouldBeTrue();
+        model.Body.ShouldBe("FF FE 00 80");
+        item.Body.ToArray().ShouldBe(bytes);
+    }
+
+    [Fact]
+    public void SendTextBodyAsUtf8Bytes()
+    {
+        // Arrange
+        var model = MessageEditModel.FromMessageDto(BuildDto(body: "{\"note\":\"zażółć\"}"));
+
+        // Act
+        var command = model.ToSendMessageCommand(BuildQueueNode());
+
+        // Assert
+        model.IsBinaryBody.ShouldBeFalse();
+        command.Body.ToString().ShouldBe("{\"note\":\"zażółć\"}");
+    }
+
     private static QueueTreeNode BuildQueueNode()
     {
         var overview = new ResourceOverview(
@@ -198,6 +230,7 @@ public sealed class MessageEditModelShould
 
     private static MessageDto BuildDto(
         string body = "{}",
+        MessageBody? messageBody = null,
         string? messageId = "msg-1",
         string? label = null,
         string? correlationId = null,
@@ -230,6 +263,6 @@ public sealed class MessageEditModelShould
             DeadLetterReason: null,
             DeadLetterErrorDescription: null);
 
-        return new MessageDto(body, brokerProperties, applicationProperties ?? new Dictionary<string, object>());
+        return new MessageDto(messageBody ?? MessageBody.FromText(body), brokerProperties, applicationProperties ?? new Dictionary<string, object>());
     }
 }

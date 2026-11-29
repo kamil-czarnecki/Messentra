@@ -130,7 +130,7 @@ public sealed class AzureServiceBusSender : AzureServiceBusProviderBase, IAzureS
             message.ApplicationProperties);
 
     private static ServiceBusMessage BuildSendMessage(
-        string body,
+        BinaryData body,
         string? messageId,
         string? label,
         string? correlationId,
@@ -187,15 +187,7 @@ public sealed class AzureServiceBusSender : AzureServiceBusProviderBase, IAzureS
 
     private static ServiceBusMessage FromMessageDto(ServiceBusMessageDto messageDto)
     {
-        var body = messageDto.Message switch
-        {
-            JsonElement { ValueKind: JsonValueKind.String } jsonString => jsonString.GetString() ?? string.Empty,
-            JsonElement json => json.GetRawText(),
-            string text => text,
-            _ => JsonSerializer.Serialize(messageDto.Message, DatabaseJsonSerializerOptions.Default)
-        };
-
-        var message = new ServiceBusMessage(body)
+        var message = new ServiceBusMessage(GetBody(messageDto))
         {
             ContentType = messageDto.Properties.ContentType,
             CorrelationId = messageDto.Properties.CorrelationId,
@@ -221,6 +213,32 @@ public sealed class AzureServiceBusSender : AzureServiceBusProviderBase, IAzureS
             message.ApplicationProperties[key] = NormalizeApplicationPropertyValue(value);
 
         return message;
+    }
+
+    private static BinaryData GetBody(ServiceBusMessageDto messageDto)
+    {
+        if (messageDto.BodyType == Messentra.Features.Explorer.Messages.BodyType.Binary)
+        {
+            // Binary bodies are stored as base64 in JSON (export files, job tables): send the original bytes
+            var base64 = messageDto.Message switch
+            {
+                JsonElement { ValueKind: JsonValueKind.String } jsonString => jsonString.GetString(),
+                string base64Text => base64Text,
+                _ => null
+            } ?? throw new InvalidOperationException("A binary message body must be stored as a base64 string.");
+
+            return BinaryData.FromBytes(Convert.FromBase64String(base64));
+        }
+
+        var text = messageDto.Message switch
+        {
+            JsonElement { ValueKind: JsonValueKind.String } jsonString => jsonString.GetString() ?? string.Empty,
+            JsonElement json => json.GetRawText(),
+            string body => body,
+            _ => JsonSerializer.Serialize(messageDto.Message, DatabaseJsonSerializerOptions.Default)
+        };
+
+        return BinaryData.FromString(text);
     }
 
     private static object? NormalizeApplicationPropertyValue(object value)
