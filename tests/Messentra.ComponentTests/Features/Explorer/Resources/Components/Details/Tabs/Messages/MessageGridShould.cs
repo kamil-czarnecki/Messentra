@@ -519,6 +519,8 @@ public sealed class MessageGridShould : ComponentTestBase
     {
         // Arrange
         const int messageCount = 100;
+        // 100 failures each report progress and re-render the dialog, which can exceed bUnit's 1s default on CI
+        var resendTimeout = TimeSpan.FromSeconds(10);
         var startedCompletes = 0;
         var allCompletesStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var messages = Enumerable.Range(1, messageCount).Select(i =>
@@ -557,13 +559,13 @@ public sealed class MessageGridShould : ComponentTestBase
         // Assert
         await MudDialog.WaitForAssertionAsync(() =>
             MockDispatcher.Verify(x => x.Dispatch(It.Is<LogActivityAction>(a =>
-                a.Log.Message.Contains($"Resent 0/{messageCount}"))), Times.Once));
+                a.Log.Message.Contains($"Resent 0/{messageCount}"))), Times.Once), resendTimeout);
         await MudDialog.WaitForAssertionAsync(() =>
         {
             MudDialog.FindAll(".mud-typography-h5").Select(x => x.TextContent.Trim())
                 .ShouldBe(["0", messageCount.ToString(), "0"]);
             MudDialog.Markup.ShouldContain($"+ {Math.Min(messageCount, 50) - 3} more");
-        });
+        }, resendTimeout);
     }
 
     [Fact]
