@@ -8,7 +8,7 @@
     </PropertyGroup>
 
     <PropertyGroup Label="ElectronNetCommon">
-        <Version>0.5.2</Version>
+        <Version>1.0.0</Version>
         <ElectronVersion>42.11.18</ElectronVersion>
         <ElectronBuilderVersion>26.8.1</ElectronBuilderVersion>
         <ElectronSingleInstance>true</ElectronSingleInstance>
