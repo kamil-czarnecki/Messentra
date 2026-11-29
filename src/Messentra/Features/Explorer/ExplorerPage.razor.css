@@ -1,5 +1,7 @@
 ::deep .explorer-left-panel {
     z-index: 1;
+    /* Keep the tree at its set width; extra window width goes to the details panel */
+    flex: 0 1 auto;
 }
 
 ::deep .explorer-right-panel {
