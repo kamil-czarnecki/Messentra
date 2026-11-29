@@ -216,10 +216,12 @@ public partial class MessageGrid : IDisposable
         _actionOngoing = false;
     }
 
-    private void LogActivity(string level, string message)
+    private void LogActivity(string level, string message) => LogActivity(ConnectionName, level, message);
+
+    private void LogActivity(string connectionName, string level, string message)
     {
         _dispatcher.Dispatch(new LogActivityAction(new ActivityLogEntry(
-            ConnectionName,
+            connectionName,
             level,
             message,
             DateTime.Now)));
@@ -459,23 +461,26 @@ public partial class MessageGrid : IDisposable
 
             var optionsWithSubQueue = optionsData with { SubQueue = SubQueue };
             var cancellationToken = _resourceOperationCts.Token;
+            // Navigation can switch resource (and connection) while the fetch runs, so every log entry and
+            // state update below must refer to the resource the fetch was started for.
+            var connectionName = ConnectionName;
             var resourceName = ResourceName;
 
             try
             {
-                LogActivity("Debug", $"Fetching messages from '{resourceName}'...");
+                LogActivity(connectionName, "Debug", $"Fetching messages from '{resourceName}'...");
 
                 var fetchedMessages = await FetchMessagesForCurrentResource(optionsWithSubQueue, cancellationToken);
 
                 // Canceled by navigating to another resource: never show these messages in that resource's grid
                 if (cancellationToken.IsCancellationRequested)
                 {
-                    LogActivity("Warning", $"Fetching messages canceled for '{resourceName}'.");
+                    LogActivity(connectionName, "Warning", $"Fetching messages canceled for '{resourceName}'.");
 
                     if (optionsWithSubQueue is { Mode: FetchMode.Receive, ReceiveMode: FetchReceiveMode.ReceiveAndDelete } &&
                         fetchedMessages.Count > 0)
                     {
-                        LogActivity("Warning",
+                        LogActivity(connectionName, "Warning",
                             $"{fetchedMessages.Count} message(s) already received and deleted from '{resourceName}' were discarded.");
                     }
 
@@ -483,23 +488,28 @@ public partial class MessageGrid : IDisposable
                 }
 
                 _messages = fetchedMessages;
-                LogActivity("Info", $"Fetched {_messages.Count} message(s) from '{resourceName}'.");
+                LogActivity(connectionName, "Info", $"Fetched {_messages.Count} message(s) from '{resourceName}'.");
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
-                LogActivity("Warning", $"Fetching messages canceled for '{resourceName}'.");
+                LogActivity(connectionName, "Warning", $"Fetching messages canceled for '{resourceName}'.");
             }
             catch (Exception ex)
             {
-                LogActivity("Error", $"Fetching messages from '{resourceName}' failed: {ex.Message}");
+                LogActivity(connectionName, "Error", $"Fetching messages from '{resourceName}' failed: {ex.Message}");
             }
             finally
             {
-                _fetchMessagesOptions = optionsWithSubQueue;
-                SetFetchState(false);
+                // After navigation the grid state belongs to the new resource (already reset in OnParametersSet),
+                // so a canceled fetch must not touch its fetch mode, loading flags or trigger its refresh.
+                if (!cancellationToken.IsCancellationRequested)
+                {
+                    _fetchMessagesOptions = optionsWithSubQueue;
+                    SetFetchState(false);
 
-                if (IsReceiveAndDeleteMode)
-                    await OnRefresh.InvokeAsync();
+                    if (IsReceiveAndDeleteMode)
+                        await OnRefresh.InvokeAsync();
+                }
             }
         }
     }
