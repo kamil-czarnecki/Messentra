@@ -261,48 +261,6 @@ public partial class MessageGrid : IDisposable
         _actionOngoing = false;
     }
 
-    private static async Task RunParallelAction(
-        IReadOnlyList<ServiceBusMessage> messages,
-        ConcurrentBag<ServiceBusMessage> successful,
-        IProgress<ActionProgressUpdate> progress,
-        CancellationToken ct,
-        Func<ServiceBusMessage, CancellationToken, Task> operation)
-    {
-        var succeeded = 0;
-        var failed = 0;
-        var total = messages.Count;
-
-        await Parallel.ForEachAsync(
-            messages,
-            new ParallelOptions { MaxDegreeOfParallelism = 100, CancellationToken = ct },
-            async (message, innerCt) =>
-            {
-                string? failedId = null;
-                string? failedReason = null;
-
-                try
-                {
-                    await operation(message, innerCt);
-                    Interlocked.Increment(ref succeeded);
-                    successful.Add(message);
-                }
-                catch (OperationCanceledException) when (ct.IsCancellationRequested)
-                {
-                    throw;
-                }
-                catch (Exception ex)
-                {
-                    Interlocked.Increment(ref failed);
-                    failedId = message.Message.BrokerProperties.MessageId
-                        ?? message.Message.BrokerProperties.SequenceNumber.ToString();
-                    failedReason = ex.Message;
-                }
-
-                var pending = Math.Max(0, total - succeeded - failed);
-                progress.Report(new ActionProgressUpdate(succeeded, failed, pending, failedId, failedReason));
-            });
-    }
-
     private void RemoveSuccessful(ConcurrentBag<ServiceBusMessage> successful)
     {
         if (successful.IsEmpty) return;
@@ -601,7 +559,7 @@ public partial class MessageGrid : IDisposable
 
                 // Counter changes and their progress report happen under one lock, so every report is a consistent
                 // snapshot (the dialog drops updates whose total goes backwards) and reports are posted in order.
-                // Like RunParallelAction, every failure is reported in its own update so the dialog lists each one.
+                // Like ParallelMessageAction, every failure is reported in its own update so the dialog lists each one.
                 var progressLock = new Lock();
 
                 void ReportProgress(int sentDelta = 0, int failedDelta = 0, string? failedMessageId = null, string? failedReason = null)
@@ -718,7 +676,7 @@ public partial class MessageGrid : IDisposable
             subLabel: ResourceName,
             totalCount: messages.Count,
             onRunAction: (progress, ct) =>
-                RunParallelAction(messages, successful, progress, ct,
+                ParallelMessageAction.RunAsync(messages, successful, progress, ct,
                     (msg, innerCt) => msg.MessageContext.Complete(innerCt)));
 
         RemoveSuccessful(successful);
@@ -737,7 +695,7 @@ public partial class MessageGrid : IDisposable
             subLabel: ResourceName,
             totalCount: messages.Count,
             onRunAction: (progress, ct) =>
-                RunParallelAction(messages, successful, progress, ct,
+                ParallelMessageAction.RunAsync(messages, successful, progress, ct,
                     (msg, innerCt) => msg.MessageContext.Abandon(innerCt)));
 
         RemoveSuccessful(successful);
@@ -756,7 +714,7 @@ public partial class MessageGrid : IDisposable
             subLabel: ResourceName,
             totalCount: messages.Count,
             onRunAction: (progress, ct) =>
-                RunParallelAction(messages, successful, progress, ct,
+                ParallelMessageAction.RunAsync(messages, successful, progress, ct,
                     (msg, innerCt) => msg.MessageContext.DeadLetter(innerCt)));
 
         RemoveSuccessful(successful);
