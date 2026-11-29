@@ -158,6 +158,14 @@ public sealed class MessageGridShould : ComponentTestBase
         cut.FindAll("tbody .mud-checkbox input[type='checkbox']").First().Change(true);
     }
 
+    private static async Task SelectAllMessagesInGrid(IRenderedComponent<MessageGrid> cut, int expectedCount)
+    {
+        await cut.WaitForAssertionAsync(() =>
+            cut.FindAll("tbody .mud-checkbox input[type='checkbox']").Count.ShouldBe(expectedCount));
+        for (var i = 0; i < expectedCount; i++)
+            cut.FindAll("tbody .mud-checkbox input[type='checkbox']")[i].Change(true);
+    }
+
     private static bool HasSelectedCountLabel(IRenderedComponent<MessageGrid> cut)
     {
         return cut.FindAll(".mud-typography")
@@ -416,12 +424,93 @@ public sealed class MessageGridShould : ComponentTestBase
             contextMock.Verify(x => x.Complete(It.IsAny<CancellationToken>()), Times.Once);
             MockDispatcher.Verify(
                 x => x.Dispatch(It.Is<LogActivityAction>(a =>
-                    a.Log.Level == "Warning" && a.Log.Message.Contains("Failed: 1"))),
+                    a.Log.Level == "Warning" &&
+                    a.Log.Message.Contains("Resent 0/1") &&
+                    a.Log.Message.Contains("Failed: 1"))),
                 Times.Once);
             MockDispatcher.Verify(
                 x => x.Dispatch(It.Is<LogActivityAction>(a =>
                     a.Log.Level == "Info" && a.Log.Message.StartsWith("Resent"))),
                 Times.Never);
+        });
+    }
+
+    [Fact]
+    public async Task ResendWithAutoCompleteReportsBothSendAndCompleteFailuresInSameChunk()
+    {
+        // Arrange
+        var notSentContext = new Mock<IServiceBusMessageContext>();
+        var lockLostContext = new Mock<IServiceBusMessageContext>();
+        lockLostContext
+            .Setup(x => x.Complete(It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new ServiceBusException("lock-expired-original", ServiceBusFailureReason.MessageLockLost));
+        SetupFetchResponse(
+            BuildServiceBusMessage(notSentContext, "oversized-msg", sequenceNumber: 1),
+            BuildServiceBusMessage(lockLostContext, "lock-lost-msg", sequenceNumber: 2));
+
+        MockMediator
+            .Setup(x => x.Send(It.IsAny<SendMessagesCommand>(), It.IsAny<CancellationToken>()))
+            .Returns(ValueTask.FromResult(new SendMessagesResult(
+                TotalCount: 2,
+                SentCount: 1,
+                SentSequenceNumbers: new HashSet<long> { 2 },
+                Errors: [new SendMessagesError(1, "message-too-large")])));
+
+        var cut = RenderMessageGrid(BuildQueueNode(), SubQueue.DeadLetter);
+
+        // Act
+        await FetchMessagesThroughUi(cut, FetchMode.Receive);
+        await cut.WaitForAssertionAsync(() => cut.Markup.ShouldContain("lock-lost-msg"));
+        await SelectAllMessagesInGrid(cut, 2);
+        cut.FindAll("button").Single(x => x.TextContent.Trim() == "Resend").Click();
+        await MudDialog.Find("button:contains('Resend All')").ClickAsync();
+
+        // Assert
+        await MudDialog.WaitForAssertionAsync(() =>
+        {
+            MudDialog.Markup.ShouldContain("message-too-large");
+            MudDialog.Markup.ShouldContain("lock-expired-original");
+        });
+    }
+
+    [Fact]
+    public async Task ResendWithAutoCompleteReportsEveryFailedCompleteInSameChunk()
+    {
+        // Arrange
+        var firstContext = new Mock<IServiceBusMessageContext>();
+        firstContext
+            .Setup(x => x.Complete(It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new ServiceBusException("first-lock-expired", ServiceBusFailureReason.MessageLockLost));
+        var secondContext = new Mock<IServiceBusMessageContext>();
+        secondContext
+            .Setup(x => x.Complete(It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new ServiceBusException("second-lock-expired", ServiceBusFailureReason.MessageLockLost));
+        SetupFetchResponse(
+            BuildServiceBusMessage(firstContext, "first-msg", sequenceNumber: 1),
+            BuildServiceBusMessage(secondContext, "second-msg", sequenceNumber: 2));
+
+        MockMediator
+            .Setup(x => x.Send(It.IsAny<SendMessagesCommand>(), It.IsAny<CancellationToken>()))
+            .Returns(ValueTask.FromResult(new SendMessagesResult(
+                TotalCount: 2,
+                SentCount: 2,
+                SentSequenceNumbers: new HashSet<long> { 1, 2 },
+                Errors: [])));
+
+        var cut = RenderMessageGrid(BuildQueueNode(), SubQueue.DeadLetter);
+
+        // Act
+        await FetchMessagesThroughUi(cut, FetchMode.Receive);
+        await cut.WaitForAssertionAsync(() => cut.Markup.ShouldContain("second-msg"));
+        await SelectAllMessagesInGrid(cut, 2);
+        cut.FindAll("button").Single(x => x.TextContent.Trim() == "Resend").Click();
+        await MudDialog.Find("button:contains('Resend All')").ClickAsync();
+
+        // Assert
+        await MudDialog.WaitForAssertionAsync(() =>
+        {
+            MudDialog.Markup.ShouldContain("first-lock-expired");
+            MudDialog.Markup.ShouldContain("second-lock-expired");
         });
     }
 

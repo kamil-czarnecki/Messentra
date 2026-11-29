@@ -595,11 +595,26 @@ public partial class MessageGrid : IDisposable
 
                 var succeeded = 0;
                 var failed = 0;
-                string? failedId = null;
-                string? failedReason = null;
                 var selectedBySequenceNumber = selectedList
                     .ToDictionary(x => x.Message.BrokerProperties.SequenceNumber);
                 var addedSuccessfulSequenceNumbers = new HashSet<long>();
+
+                // Like RunParallelAction: every failure is reported in its own update so the dialog lists each one
+                void ReportProgress(string? failedMessageId = null, string? failedReason = null)
+                {
+                    var currentSucceeded = Volatile.Read(ref succeeded);
+                    var currentFailed = Volatile.Read(ref failed);
+                    progress.Report(new ActionProgressUpdate(
+                        currentSucceeded,
+                        currentFailed,
+                        Math.Max(0, count - currentSucceeded - currentFailed),
+                        failedMessageId,
+                        failedReason));
+                }
+
+                string FailedMessageId(long sequenceNumber) =>
+                    selectedBySequenceNumber.GetValueOrDefault(sequenceNumber)?.Message.BrokerProperties.MessageId
+                    ?? sequenceNumber.ToString();
 
                 progress.Report(new ActionProgressUpdate(0, 0, count));
 
@@ -610,8 +625,14 @@ public partial class MessageGrid : IDisposable
                     var resendResult = await _mediator.Send(
                         new SendMessagesCommand(ResourceTreeNode, batchChunk), ct);
 
-                    succeeded += resendResult.SentCount;
-                    failed += resendResult.FailedCount;
+                    Interlocked.Add(ref succeeded, resendResult.SentCount);
+                    Interlocked.Add(ref failed, resendResult.FailedCount);
+
+                    foreach (var error in resendResult.Errors)
+                        ReportProgress(FailedMessageId(error.SourceSequenceNumber), error.Message);
+
+                    if (resendResult.FailedCount > 0 && resendResult.Errors.Count == 0)
+                        ReportProgress("unknown", "Unknown error");
 
                     var chunkResentMessages = resendResult.SentSequenceNumbers
                         .Select(selectedBySequenceNumber.GetValueOrDefault)
@@ -643,11 +664,9 @@ public partial class MessageGrid : IDisposable
                                     // expired) - report it as failed so the duplicate does not go unnoticed.
                                     Interlocked.Decrement(ref succeeded);
                                     Interlocked.Increment(ref failed);
-                                    lock (addedSuccessfulSequenceNumbers)
-                                    {
-                                        failedId = message.Message.BrokerProperties.SequenceNumber.ToString();
-                                        failedReason = $"Resent, but completing the original message failed: {ex.Message}";
-                                    }
+                                    ReportProgress(
+                                        FailedMessageId(message.Message.BrokerProperties.SequenceNumber),
+                                        $"Resent, but completing the original message failed: {ex.Message}");
                                 }
                             });
                     }
@@ -661,19 +680,7 @@ public partial class MessageGrid : IDisposable
                         }
                     }
 
-                    if (resendResult.FailedCount > 0)
-                    {
-                        var firstError = resendResult.Errors.FirstOrDefault();
-                        failedId = firstError?.SourceSequenceNumber.ToString() ?? "unknown";
-                        failedReason = firstError?.Message ?? "Unknown error";
-                    }
-
-                    progress.Report(new ActionProgressUpdate(
-                        succeeded,
-                        failed,
-                        Math.Max(0, count - succeeded - failed),
-                        failedId,
-                        failedReason));
+                    ReportProgress();
                 }
 
 
