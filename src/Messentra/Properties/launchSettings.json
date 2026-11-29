@@ -4,7 +4,7 @@
     "Electron": {
       "commandName": "Executable",
       "executablePath": "node",
-      "commandLineArgs": "node_modules/electron/cli.js main.js -unpackedelectron",
+      "commandLineArgs": "node_modules/electron/cli.js . -unpackedelectron",
       "workingDirectory": "$(TargetDir).electron",
       "environmentVariables": {
         "ASPNETCORE_ENVIRONMENT": "Development"

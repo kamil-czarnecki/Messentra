@@ -91,6 +91,47 @@ public sealed class MessageGridShould : ComponentTestBase
         return cut.InvokeAsync(() => cut.Instance.SetParametersAsync(parameters));
     }
 
+    private IRenderedComponent<MessageGrid> RenderMessageGridWithRefreshCounter(
+        ResourceTreeNode node, Action onRefresh, SubQueue subQueue = SubQueue.Active) =>
+        Render<MessageGrid>(p => p
+            .Add(x => x.ResourceTreeNode, node)
+            .Add(x => x.SubQueue, subQueue)
+            .Add(x => x.OnRefresh, EventCallback.Factory.Create(this, onRefresh)));
+
+    private Task SetResourceNodeWithRefreshCounter(
+        IRenderedComponent<MessageGrid> cut, ResourceTreeNode node, Action onRefresh, SubQueue subQueue = SubQueue.Active)
+    {
+        var parameters = ParameterView.FromDictionary(new Dictionary<string, object?>
+        {
+            [nameof(MessageGrid.ResourceTreeNode)] = node,
+            [nameof(MessageGrid.SubQueue)] = subQueue,
+            [nameof(MessageGrid.OnRefresh)] = EventCallback.Factory.Create(this, onRefresh)
+        });
+
+        return cut.InvokeAsync(() => cut.Instance.SetParametersAsync(parameters));
+    }
+
+    private static AngleSharp.Dom.IElement FindFetchButton(IRenderedComponent<MessageGrid> cut) =>
+        cut.FindAll("button").First(x => x.TextContent.Trim() == "Fetch");
+
+    private async Task StartFetchThroughUi(IRenderedComponent<MessageGrid> cut, FetchReceiveMode receiveMode)
+    {
+        var sentFetches = CountSentFetchQueries();
+        FindFetchButton(cut).Click();
+        await cut.WaitForAssertionAsync(() =>
+            MudDialog.FindAll(".mud-toggle-item").Count.ShouldBeGreaterThan(0));
+        await MudDialog.FindAll(".mud-toggle-item").Last().ClickAsync();
+
+        var radios = MudDialog.FindAll("input[type='radio']");
+        await (receiveMode == FetchReceiveMode.ReceiveAndDelete ? radios.Last() : radios.First()).ClickAsync();
+
+        await MudDialog.FindAll("button").First(x => x.TextContent.Trim() == "Fetch").ClickAsync();
+        await cut.WaitForAssertionAsync(() => CountSentFetchQueries().ShouldBe(sentFetches + 1));
+    }
+
+    private int CountSentFetchQueries() =>
+        MockMediator.Invocations.Count(x => x.Arguments.FirstOrDefault() is FetchQueueMessagesQuery);
+
     private async Task FetchMessagesThroughUi(IRenderedComponent<MessageGrid> cut, FetchMode mode = FetchMode.Peek)
     {
         // ClickAsync causes deadlock 
@@ -160,6 +201,130 @@ public sealed class MessageGridShould : ComponentTestBase
 
         // Assert
         cut.Markup.ShouldNotContain("other-resource-msg");
+    }
+
+    [Fact]
+    public async Task NotShowMessagesInNewResourceWhenNavigatingDuringReceiveAndDeleteFetch()
+    {
+        // Arrange
+        var pendingFetch = new TaskCompletionSource<IReadOnlyCollection<ServiceBusMessage>>();
+        MockMediator
+            .Setup(x => x.Send(It.IsAny<FetchQueueMessagesQuery>(), It.IsAny<CancellationToken>()))
+            .Returns(new ValueTask<IReadOnlyCollection<ServiceBusMessage>>(pendingFetch.Task));
+        var cut = RenderMessageGrid(BuildQueueNode(queueName: "queue-a"));
+
+        // Act
+        cut.FindAll("button").First(x => x.TextContent.Trim() == "Fetch").Click();
+        await cut.WaitForAssertionAsync(() =>
+            MudDialog.FindAll(".mud-toggle-item").Count.ShouldBeGreaterThan(0));
+        await MudDialog.FindAll(".mud-toggle-item").Last().ClickAsync();
+        await MudDialog.FindAll("input[type='radio']").Last().ClickAsync();
+        await MudDialog.FindAll("button").First(x => x.TextContent.Trim() == "Fetch").ClickAsync();
+        await cut.WaitForAssertionAsync(() =>
+            MockMediator.Verify(x => x.Send(
+                It.Is<FetchQueueMessagesQuery>(q => q.Options.ReceiveMode == FetchReceiveMode.ReceiveAndDelete),
+                It.IsAny<CancellationToken>()), Times.Once));
+
+        await SetResourceNode(cut, BuildQueueNode(queueName: "queue-b"));
+        await cut.InvokeAsync(() => pendingFetch.SetResult([BuildServiceBusMessage(messageId: "late-msg")]));
+
+        // Assert
+        await cut.WaitForAssertionAsync(() =>
+            MockDispatcher.Verify(x => x.Dispatch(It.Is<LogActivityAction>(a =>
+                a.Log.Level == "Warning" &&
+                a.Log.Message.Contains("queue-a") &&
+                a.Log.Message.Contains("1 message(s)"))), Times.Once));
+        cut.Markup.ShouldNotContain("late-msg");
+    }
+
+    [Fact]
+    public async Task LogDiscardedMessagesUnderOriginatingConnectionWhenNavigatingToAnotherConnection()
+    {
+        // Arrange
+        var pendingFetch = new TaskCompletionSource<IReadOnlyCollection<ServiceBusMessage>>();
+        MockMediator
+            .Setup(x => x.Send(It.IsAny<FetchQueueMessagesQuery>(), It.IsAny<CancellationToken>()))
+            .Returns(new ValueTask<IReadOnlyCollection<ServiceBusMessage>>(pendingFetch.Task));
+        var cut = RenderMessageGrid(BuildQueueNode(connectionName: "NS-1", queueName: "queue-a"));
+
+        // Act
+        await StartFetchThroughUi(cut, FetchReceiveMode.ReceiveAndDelete);
+        await SetResourceNode(cut, BuildQueueNode(connectionName: "NS-2", queueName: "queue-b"));
+        await cut.InvokeAsync(() => pendingFetch.SetResult([BuildServiceBusMessage(messageId: "late-msg")]));
+
+        // Assert
+        await cut.WaitForAssertionAsync(() =>
+            MockDispatcher.Verify(x => x.Dispatch(It.Is<LogActivityAction>(a =>
+                a.Log.Connection == "NS-1" &&
+                a.Log.Level == "Warning" &&
+                a.Log.Message.Contains("were discarded"))), Times.Once));
+        MockDispatcher.Verify(x => x.Dispatch(It.Is<LogActivityAction>(a =>
+            a.Log.Connection == "NS-2" && a.Log.Message.Contains("queue-a"))), Times.Never);
+    }
+
+    [Fact]
+    public async Task KeepNewResourceFetchInProgressWhenCanceledFetchFinishesAfterNavigation()
+    {
+        // Arrange
+        var fetchA = new TaskCompletionSource<IReadOnlyCollection<ServiceBusMessage>>();
+        var fetchB = new TaskCompletionSource<IReadOnlyCollection<ServiceBusMessage>>();
+        MockMediator
+            .SetupSequence(x => x.Send(It.IsAny<FetchQueueMessagesQuery>(), It.IsAny<CancellationToken>()))
+            .Returns(new ValueTask<IReadOnlyCollection<ServiceBusMessage>>(fetchA.Task))
+            .Returns(new ValueTask<IReadOnlyCollection<ServiceBusMessage>>(fetchB.Task));
+        var refreshCount = 0;
+        var cut = RenderMessageGridWithRefreshCounter(BuildQueueNode(queueName: "queue-a"), () => refreshCount++);
+
+        // Act
+        await StartFetchThroughUi(cut, FetchReceiveMode.ReceiveAndDelete);
+        await SetResourceNodeWithRefreshCounter(cut, BuildQueueNode(queueName: "queue-b"), () => refreshCount++);
+        await StartFetchThroughUi(cut, FetchReceiveMode.PeekLock);
+        await cut.InvokeAsync(() => fetchA.SetResult([BuildServiceBusMessage(messageId: "late-msg")]));
+
+        // Assert
+        FindFetchButton(cut).HasAttribute("disabled").ShouldBeTrue();
+        cut.Find(".mud-table-loading").ShouldNotBeNull();
+        refreshCount.ShouldBe(0);
+    }
+
+    [Fact]
+    public async Task KeepNewResourceFetchModeWhenCanceledFetchFinishesLast()
+    {
+        // Arrange
+        var fetchA = new TaskCompletionSource<IReadOnlyCollection<ServiceBusMessage>>();
+        var fetchB = new TaskCompletionSource<IReadOnlyCollection<ServiceBusMessage>>();
+        MockMediator
+            .SetupSequence(x => x.Send(It.IsAny<FetchQueueMessagesQuery>(), It.IsAny<CancellationToken>()))
+            .Returns(new ValueTask<IReadOnlyCollection<ServiceBusMessage>>(fetchA.Task))
+            .Returns(new ValueTask<IReadOnlyCollection<ServiceBusMessage>>(fetchB.Task));
+        MockMediator
+            .Setup(x => x.Send(It.IsAny<SendMessagesCommand>(), It.IsAny<CancellationToken>()))
+            .Returns(ValueTask.FromResult(new SendMessagesResult(
+                TotalCount: 1,
+                SentCount: 1,
+                SentSequenceNumbers: new HashSet<long> { 1 },
+                Errors: [])));
+        var peekLockContext = new Mock<IServiceBusMessageContext>();
+        peekLockContext.Setup(x => x.Complete(It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
+        var refreshCount = 0;
+        var cut = RenderMessageGridWithRefreshCounter(BuildQueueNode(queueName: "queue-a"), () => refreshCount++, SubQueue.DeadLetter);
+
+        // Act
+        await StartFetchThroughUi(cut, FetchReceiveMode.ReceiveAndDelete);
+        await SetResourceNodeWithRefreshCounter(cut, BuildQueueNode(queueName: "queue-b"), () => refreshCount++, SubQueue.DeadLetter);
+        await StartFetchThroughUi(cut, FetchReceiveMode.PeekLock);
+        await cut.InvokeAsync(() => fetchB.SetResult([BuildServiceBusMessage(peekLockContext, "peek-lock-msg")]));
+        await cut.WaitForAssertionAsync(() => cut.Markup.ShouldContain("peek-lock-msg"));
+        await cut.InvokeAsync(() => fetchA.SetResult([BuildServiceBusMessage(messageId: "late-msg")]));
+        SelectFirstMessageInGrid(cut);
+        cut.FindAll("button").Single(x => x.TextContent.Trim() == "Resend").Click();
+        await MudDialog.Find("button:contains('Resend All')").ClickAsync();
+
+        // Assert
+        await MudDialog.WaitForAssertionAsync(() =>
+            peekLockContext.Verify(x => x.Complete(It.IsAny<CancellationToken>()), Times.Once));
+        cut.Markup.ShouldNotContain("late-msg");
+        refreshCount.ShouldBe(0);
     }
 
     [Fact]

@@ -455,6 +455,107 @@ public sealed class AzureServiceBusQueueMessagesProviderShould
         result.Single().MessageContext.ShouldBeOfType<AzureServiceBusMessageReceiveAndDeleteContext>();
     }
 
+    [Fact]
+    public async Task Get_ReceiveModeReceiveAndDelete_ReturnsAlreadyReceivedMessages_WhenLaterBatchFails()
+    {
+        // Arrange
+        var info = new ConnectionInfo.ConnectionString(ConnectionString);
+        var options = new FetchMessagesOptions(FetchMode.Receive, FetchReceiveMode.ReceiveAndDelete, 10, null, TimeSpan.FromSeconds(1));
+
+        _receiver
+            .SetupSequence(x => x.ReceiveMessagesAsync(It.IsAny<int>(), It.IsAny<TimeSpan?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(CreateMessages(2))
+            .ThrowsAsync(new ServiceBusException("connection dropped", ServiceBusFailureReason.ServiceCommunicationProblem));
+
+        // Act
+        var result = await _sut.Get(info, QueueName, options, CancellationToken.None);
+
+        // Assert
+        result.Count.ShouldBe(2);
+        _receiver.Verify(x => x.DisposeAsync(), Times.Once);
+    }
+
+    [Fact]
+    public async Task Get_ReceiveModeReceiveAndDelete_InvalidatesClientAndReturnsReceivedMessages_WhenLaterBatchFailsWithConnectionError()
+    {
+        // Arrange
+        var info = new ConnectionInfo.ConnectionString(ConnectionString);
+        var options = new FetchMessagesOptions(FetchMode.Receive, FetchReceiveMode.ReceiveAndDelete, 10, null, TimeSpan.FromSeconds(1));
+
+        _receiver
+            .SetupSequence(x => x.ReceiveMessagesAsync(It.IsAny<int>(), It.IsAny<TimeSpan?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(CreateMessages(2))
+            .ThrowsAsync(new HttpRequestException("connection reset"));
+
+        _clientFactory
+            .Setup(x => x.InvalidateClient(ConnectionString))
+            .Returns(Task.CompletedTask);
+
+        // Act
+        var result = await _sut.Get(info, QueueName, options, CancellationToken.None);
+
+        // Assert
+        result.Count.ShouldBe(2);
+        _clientFactory.Verify(x => x.InvalidateClient(ConnectionString), Times.Once);
+    }
+
+    [Fact]
+    public async Task Get_ReceiveModeReceiveAndDelete_DoesNotInvalidateClient_WhenLaterBatchFailsWithTransientError()
+    {
+        // Arrange
+        var info = new ConnectionInfo.ConnectionString(ConnectionString);
+        var options = new FetchMessagesOptions(FetchMode.Receive, FetchReceiveMode.ReceiveAndDelete, 10, null, TimeSpan.FromSeconds(1));
+
+        _receiver
+            .SetupSequence(x => x.ReceiveMessagesAsync(It.IsAny<int>(), It.IsAny<TimeSpan?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(CreateMessages(2))
+            .ThrowsAsync(new ServiceBusException("connection dropped", ServiceBusFailureReason.ServiceCommunicationProblem));
+
+        // Act
+        var result = await _sut.Get(info, QueueName, options, CancellationToken.None);
+
+        // Assert
+        result.Count.ShouldBe(2);
+        _clientFactory.Verify(x => x.InvalidateClient(It.IsAny<string>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Get_ReceiveModeReceiveAndDelete_Throws_WhenFirstBatchFails()
+    {
+        // Arrange
+        var info = new ConnectionInfo.ConnectionString(ConnectionString);
+        var options = new FetchMessagesOptions(FetchMode.Receive, FetchReceiveMode.ReceiveAndDelete, 10, null, TimeSpan.FromSeconds(1));
+
+        _receiver
+            .Setup(x => x.ReceiveMessagesAsync(It.IsAny<int>(), It.IsAny<TimeSpan?>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new ServiceBusException("connection dropped", ServiceBusFailureReason.ServiceCommunicationProblem));
+
+        // Act
+        var act = () => _sut.Get(info, QueueName, options, CancellationToken.None);
+
+        // Assert
+        await Should.ThrowAsync<ServiceBusException>(act);
+    }
+
+    [Fact]
+    public async Task Get_ReceiveModePeekLock_Throws_WhenLaterBatchFails()
+    {
+        // Arrange
+        var info = new ConnectionInfo.ConnectionString(ConnectionString);
+        var options = new FetchMessagesOptions(FetchMode.Receive, FetchReceiveMode.PeekLock, 10, null, TimeSpan.FromSeconds(1));
+
+        _receiver
+            .SetupSequence(x => x.ReceiveMessagesAsync(It.IsAny<int>(), It.IsAny<TimeSpan?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(CreateMessages(2))
+            .ThrowsAsync(new ServiceBusException("connection dropped", ServiceBusFailureReason.ServiceCommunicationProblem));
+
+        // Act
+        var act = () => _sut.Get(info, QueueName, options, CancellationToken.None);
+
+        // Assert
+        await Should.ThrowAsync<ServiceBusException>(act);
+    }
+
     private static IReadOnlyList<ServiceBusReceivedMessage> CreateMessages(int count, long startSequenceNumber = 0) =>
         Enumerable.Range(0, count)
             .Select(i => ServiceBusModelFactory.ServiceBusReceivedMessage(
