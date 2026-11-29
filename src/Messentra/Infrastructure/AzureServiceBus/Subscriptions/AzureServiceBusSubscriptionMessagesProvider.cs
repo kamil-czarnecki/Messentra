@@ -56,8 +56,9 @@ public sealed class AzureServiceBusSubscriptionMessagesProvider : AzureServiceBu
                             : await receiver.ReceiveMessagesAsync(Math.Min(remaining, 1000), options.WaitTime,
                                 cancellationToken);
                     }
-                    catch when (IsAlreadyDeletedFromBroker(options, messages))
+                    catch (Exception ex) when (IsAlreadyDeletedFromBroker(options, messages))
                     {
+                        await InvalidateClientIfNeeded(info, ex);
                         break;
                     }
 

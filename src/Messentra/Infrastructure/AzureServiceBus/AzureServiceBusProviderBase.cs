@@ -54,6 +54,14 @@ public abstract class AzureServiceBusProviderBase(IAzureServiceBusClientFactory 
             _ => throw new InvalidOperationException("Invalid connection info type")
         };
 
+    // For failures that are handled inside an operation (so ExecuteWithClientRecovery never sees them),
+    // apply the same recovery policy: drop the cached client when the failure means it is unusable.
+    protected async Task InvalidateClientIfNeeded(ConnectionInfo info, Exception ex)
+    {
+        if (ShouldInvalidateClient(ex))
+            await InvalidateClient(info);
+    }
+
     private Task InvalidateClient(ConnectionInfo info) =>
         info switch
         {

@@ -387,6 +387,50 @@ public sealed class AzureServiceBusSubscriptionMessagesProviderShould
     }
 
     [Fact]
+    public async Task Get_ReceiveModeReceiveAndDelete_InvalidatesClientAndReturnsReceivedMessages_WhenLaterBatchFailsWithConnectionError()
+    {
+        // Arrange
+        var info = new ConnectionInfo.ConnectionString(ConnectionString);
+        var options = new FetchMessagesOptions(FetchMode.Receive, FetchReceiveMode.ReceiveAndDelete, 10, null, TimeSpan.FromSeconds(1));
+
+        _receiver
+            .SetupSequence(x => x.ReceiveMessagesAsync(It.IsAny<int>(), It.IsAny<TimeSpan?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(CreateMessages(2))
+            .ThrowsAsync(new HttpRequestException("connection reset"));
+
+        _clientFactory
+            .Setup(x => x.InvalidateClient(ConnectionString))
+            .Returns(Task.CompletedTask);
+
+        // Act
+        var result = await _sut.Get(info, TopicName, SubscriptionName, options, CancellationToken.None);
+
+        // Assert
+        result.Count.ShouldBe(2);
+        _clientFactory.Verify(x => x.InvalidateClient(ConnectionString), Times.Once);
+    }
+
+    [Fact]
+    public async Task Get_ReceiveModeReceiveAndDelete_DoesNotInvalidateClient_WhenLaterBatchFailsWithTransientError()
+    {
+        // Arrange
+        var info = new ConnectionInfo.ConnectionString(ConnectionString);
+        var options = new FetchMessagesOptions(FetchMode.Receive, FetchReceiveMode.ReceiveAndDelete, 10, null, TimeSpan.FromSeconds(1));
+
+        _receiver
+            .SetupSequence(x => x.ReceiveMessagesAsync(It.IsAny<int>(), It.IsAny<TimeSpan?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(CreateMessages(2))
+            .ThrowsAsync(new ServiceBusException("connection dropped", ServiceBusFailureReason.ServiceCommunicationProblem));
+
+        // Act
+        var result = await _sut.Get(info, TopicName, SubscriptionName, options, CancellationToken.None);
+
+        // Assert
+        result.Count.ShouldBe(2);
+        _clientFactory.Verify(x => x.InvalidateClient(It.IsAny<string>()), Times.Never);
+    }
+
+    [Fact]
     public async Task Get_ReceiveModeReceiveAndDelete_Throws_WhenFirstBatchFails()
     {
         // Arrange

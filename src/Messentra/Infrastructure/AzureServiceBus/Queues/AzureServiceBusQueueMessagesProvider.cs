@@ -53,8 +53,9 @@ public sealed class AzureServiceBusQueueMessagesProvider : AzureServiceBusProvid
                             ? await receiver.PeekMessagesAsync(Math.Min(remaining, 1000), nextPeekSequence, cancellationToken)
                             : await receiver.ReceiveMessagesAsync(Math.Min(remaining, 1000), options.WaitTime, cancellationToken);
                     }
-                    catch when (IsAlreadyDeletedFromBroker(options, messages))
+                    catch (Exception ex) when (IsAlreadyDeletedFromBroker(options, messages))
                     {
+                        await InvalidateClientIfNeeded(info, ex);
                         break;
                     }
 
