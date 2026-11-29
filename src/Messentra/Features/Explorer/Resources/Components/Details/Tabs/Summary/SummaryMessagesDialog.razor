@@ -1,0 +1,78 @@
+@using Messentra.Features.Explorer.Messages
+
+<MudDialog Class="summary-messages-dialog">
+    <TitleContent>
+        <MudText Typo="Typo.h6">@Selection.Title</MudText>
+        <MudText Typo="Typo.caption" Color="Color.Secondary">@_messages.Count message(s) · read-only</MudText>
+    </TitleContent>
+    <DialogContent>
+        <div class="summary-messages">
+            <div class="summary-messages-list">
+                <MudSimpleTable Dense="true" Hover="true">
+                    <thead>
+                    <tr>
+                        <th>SEQ #</th>
+                        <th>MESSAGE ID</th>
+                        <th>ENQUEUED</th>
+                        <th>DELIVERIES</th>
+                    </tr>
+                    </thead>
+                    <tbody>
+                    @foreach (var message in _messages)
+                    {
+                        <tr class="@RowClass(message)" tabindex="0" role="button"
+                            @onclick="@(() => OpenAsync(message))" @onkeydown="@(e => OnRowKeyDownAsync(e, message))">
+                            <td>@message.BrokerProperties.SequenceNumber</td>
+                            <td>@message.BrokerProperties.MessageId</td>
+                            <td>@message.BrokerProperties.EnqueuedTimeUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss")</td>
+                            <td>@message.BrokerProperties.DeliveryCount</td>
+                        </tr>
+                    }
+                    </tbody>
+                </MudSimpleTable>
+            </div>
+            <div class="summary-messages-detail">
+                @switch (_state)
+                {
+                    case DetailState.None:
+                        <MudText Typo="Typo.body2" Color="Color.Secondary">Select a message to see its body and properties.</MudText>
+                        break;
+                    case DetailState.Loading:
+                        <MudProgressCircular Indeterminate="true" Size="Size.Small"/>
+                        break;
+                    case DetailState.Error:
+                        <MudAlert Severity="Severity.Error" Dense="true">Couldn't load this message: @_error</MudAlert>
+                        break;
+                    case DetailState.Gone:
+                        <MudAlert Severity="Severity.Info" Dense="true">@GoneText</MudAlert>
+                        break;
+                    case DetailState.Loaded when _shown is not null:
+                        <MudTabs Elevation="0" Rounded="false" ApplyEffectsToContainer="true" MinimumTabWidth="100px">
+                            <MudTabPanel Text="Body">
+                                <div class="summary-message-body">
+                                    @if (_shown.Message.Body.Type == BodyType.Binary)
+                                    {
+                                        <MudText Typo="Typo.caption" Color="Color.Secondary">
+                                            Binary body (@_shown.Message.Body.Length bytes), not UTF-8 text, shown as hex
+                                        </MudText>
+                                        <pre class="binary-body">@_shown.Message.Body.Text</pre>
+                                    }
+                                    else
+                                    {
+                                        <JsonViewer Json="@_shown.Message.Body.Text"/>
+                                    }
+                                </div>
+                            </MudTabPanel>
+                            <MudTabPanel Text="Properties">
+                                <MessageProperties Message="@_shown" SubQueue="@Selection.Key.SubQueue"/>
+                            </MudTabPanel>
+                        </MudTabs>
+                        break;
+                }
+            </div>
+        </div>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="@Close">Close</MudButton>
+    </DialogActions>
+</MudDialog>

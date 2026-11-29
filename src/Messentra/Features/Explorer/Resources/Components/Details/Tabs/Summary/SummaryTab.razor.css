@@ -1,0 +1,15 @@
+.summary-tab ::deep .summary-field-input {
+    max-width: 260px;
+}
+
+.summary-tab ::deep .summary-scan-count {
+    max-width: 120px;
+}
+
+.summary-tab ::deep .summary-expand-cell {
+    width: 40px;
+}
+
+.summary-tab ::deep .summary-error {
+    padding-left: 24px;
+}

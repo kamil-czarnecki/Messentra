@@ -23,4 +23,6 @@ public sealed record BrokerProperties(
     string? PartitionKey,
     string? ContentType,
     string? DeadLetterReason,
-    string? DeadLetterErrorDescription);
+    string? DeadLetterErrorDescription,
+    // Set when the message was auto-forwarded from another entity before it was dead-lettered
+    string? DeadLetterSource = null);

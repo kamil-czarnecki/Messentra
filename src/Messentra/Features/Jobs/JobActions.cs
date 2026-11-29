@@ -1,3 +1,4 @@
+using Messentra.Features.Jobs.ReplayMessages;
 using Messentra.Domain;
 using Messentra.Features.Jobs.ExportMessages;
 using Messentra.Features.Jobs.ExportSelectedMessages;
@@ -32,4 +33,7 @@ public sealed record EnqueueImportMessagesFailureAction;
 
 public sealed record EnqueueExportSelectedMessagesAction(ExportSelectedMessagesJobRequest Request);
 public sealed record EnqueueExportSelectedMessagesFailureAction;
+
+public sealed record EnqueueReplayMessagesAction(ReplayMessagesJobRequest Request);
+public sealed record EnqueueReplayMessagesFailureAction;
 

@@ -1,4 +1,5 @@
 using Messentra.Domain;
+using Messentra.Features.Explorer.Summary;
 using Messentra.Features.Mcp;
 using Messentra.Features.Settings.Cache;
 
@@ -13,6 +14,8 @@ public static class Extensions
             services.AddSingleton<ICacheClearConfirmationService, CacheClearConfirmationService>();
             services.AddSingleton<IApplicationLifecycleService, ApplicationLifecycleService>();
             services.AddScoped<IMcpHelpers, McpHelpers>();
+            services.AddScoped(_ => new MessageSummaryStore());
+            services.AddScoped<MessageSummaryService>();
         }
     }
     

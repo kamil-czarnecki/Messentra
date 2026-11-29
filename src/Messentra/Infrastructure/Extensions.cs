@@ -1,3 +1,5 @@
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Messentra.Infrastructure.AzureServiceBus.DeadLetter;
 using System.Reflection;
 using Messentra.Features.Jobs;
 using Messentra.Features.Jobs.Stages;
@@ -31,6 +33,8 @@ public static class Extensions
             services.AddSingleton<IAzureServiceBusQueueMessagesProvider, AzureServiceBusQueueMessagesProvider>();
             services.AddSingleton<IAzureServiceBusSubscriptionMessagesProvider, AzureServiceBusSubscriptionMessagesProvider>();
             services.AddSingleton<IAzureServiceBusSender, AzureServiceBusSender>();
+            services.TryAddSingleton(TimeProvider.System);
+            services.AddSingleton<IAzureServiceBusDlqReplayer, AzureServiceBusDlqReplayer>();
             services.AddSingleton<IAuthenticationRecordStore, AuthenticationRecordStore>();
             services.AddSingleton<IInteractiveAuthBootstrapper, InteractiveAuthBootstrapper>();
             services.AddSingleton<IFileSystem, FileSystem>();

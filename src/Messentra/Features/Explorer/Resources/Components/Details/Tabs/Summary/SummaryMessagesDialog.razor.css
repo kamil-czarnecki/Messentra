@@ -1,0 +1,38 @@
+.summary-messages {
+    display: flex;
+    gap: 16px;
+    min-height: 420px;
+}
+
+.summary-messages-list {
+    flex: 0 0 45%;
+    max-height: 60vh;
+    overflow-y: auto;
+}
+
+.summary-messages-list ::deep .summary-message-row {
+    cursor: pointer;
+}
+
+.summary-messages-list ::deep .summary-message-row-selected {
+    background-color: var(--mud-palette-action-default-hover);
+}
+
+.summary-messages-detail {
+    flex: 1 1 auto;
+    min-width: 0;
+    max-height: 60vh;
+    overflow-y: auto;
+}
+
+.summary-messages-detail ::deep .binary-body {
+    margin: 0;
+    font-family: monospace;
+    white-space: pre-wrap;
+    word-break: break-all;
+}
+
+.summary-messages-list ::deep .summary-message-row:focus-visible {
+    outline: 2px solid var(--mud-palette-primary);
+    outline-offset: -2px;
+}

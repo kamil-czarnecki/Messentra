@@ -1,3 +1,4 @@
+using Microsoft.Extensions.DependencyInjection;
 using Bunit;
 using Mediator;
 using Messentra.Domain;
@@ -62,6 +63,54 @@ public sealed class ResourceDetailsShould : ComponentTestBase
         var topic = new Resource.Topic(name, $"sb://test/topics/{name}", overview, props, []);
         var connectionConfig = ConnectionConfig.CreateEntraId("test.servicebus.windows.net", "tenant", "client");
         return new TopicTreeNode("TestNS", topic, connectionConfig);
+    }
+
+    [Fact]
+    public void NotShowSummaryTab_ForANodeThatIsNotAQueueOrSubscription()
+    {
+        // Arrange
+        var queue = BuildQueueNode();
+        var namespaceNode = new NamespaceTreeNode("conn", queue.ConnectionConfig);
+
+        // Act
+        var cut = Render<ResourceDetails>(p => p.Add(x => x.SelectedResource, namespaceNode));
+
+        // Assert
+        cut.FindAll(".mud-tab").ShouldNotContain(x => x.TextContent.Contains("Summary"));
+    }
+
+    [Fact]
+    public void MarkSummaryTabAsExperimental()
+    {
+        // Arrange
+        var node = BuildQueueNode();
+
+        // Act
+        var cut = Render<ResourceDetails>(p => p.Add(x => x.SelectedResource, node));
+
+        // Assert
+        var summaryTab = cut.FindAll(".mud-tab").Single(x => x.TextContent.Contains("Summary"));
+        var header = summaryTab.QuerySelector(".summary-tab-header")!;
+        header.TextContent.Trim().ShouldStartWith("Summary");
+        var icon = header.QuerySelector(".summary-experimental-icon")!;
+        icon.QuerySelector("title")!.TextContent.ShouldBe("Experimental");
+        icon.ClassList.ShouldContain("mud-warning-text");
+    }
+
+    [Fact]
+    public void DropSummariesOfPreviouslySelectedResource_WhenAnotherResourceIsSelected()
+    {
+        // Arrange
+        var store = Services.GetRequiredService<Messentra.Features.Explorer.Summary.MessageSummaryStore>();
+        var previous = BuildQueueNode("previous-queue");
+        var previousKey = Messentra.Features.Explorer.Summary.MessageSummaryService.KeyFor(previous, SubQueue.DeadLetter);
+        store.Reset(previousKey);
+
+        // Act
+        Render<ResourceDetails>(p => p.Add(x => x.SelectedResource, BuildQueueNode("selected-queue")));
+
+        // Assert
+        store.Get(previousKey).ShouldBeNull();
     }
 
     [Fact]

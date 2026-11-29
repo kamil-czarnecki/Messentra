@@ -2,3 +2,17 @@
     height: 100%;
     overflow: auto;
 }
+
+::deep .job-stage-detail {
+    margin-top: 4px;
+    font-size: 0.75rem;
+    line-height: 1.4;
+}
+
+::deep .job-stage-warning {
+    color: var(--mud-palette-warning);
+}
+
+::deep .job-stage-error {
+    color: var(--mud-palette-error);
+}

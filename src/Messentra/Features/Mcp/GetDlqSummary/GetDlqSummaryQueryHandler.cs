@@ -1,6 +1,7 @@
 using Azure.Messaging.ServiceBus;
 using Mediator;
 using Messentra.Features.Explorer.Messages;
+using Messentra.Features.Explorer.Summary;
 using Messentra.Infrastructure.AzureServiceBus.Queues;
 using Messentra.Infrastructure.AzureServiceBus.Subscriptions;
 using SubQueue = Messentra.Features.Explorer.Messages.SubQueue;
@@ -61,19 +62,7 @@ public sealed class GetDlqSummaryQueryHandler(
     }
 
     private static string? ExtractField(MessageDto message, string field) =>
-        field.ToLowerInvariant() switch
-        {
-            "label" or "subject" => message.BrokerProperties.Label,
-            "deadletterreason" => message.BrokerProperties.DeadLetterReason,
-            "deadlettererrordescription" => message.BrokerProperties.DeadLetterErrorDescription,
-            "correlationid" => message.BrokerProperties.CorrelationId,
-            "messageid" => message.BrokerProperties.MessageId,
-            "contenttype" => message.BrokerProperties.ContentType,
-            "sessionid" => message.BrokerProperties.SessionId,
-            "to" => message.BrokerProperties.To,
-            "replyto" => message.BrokerProperties.ReplyTo,
-            _ => message.ApplicationProperties.TryGetValue(field, out var v) ? v?.ToString() : null
-        };
+        MessageFieldResolver.Resolve(message.BrokerProperties, message.ApplicationProperties, field);
 
     private sealed class StringArrayComparer : IEqualityComparer<string?[]>
     {

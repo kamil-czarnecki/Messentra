@@ -8,6 +8,22 @@ namespace Messentra.UnitTests.Features.Explorer.Messages;
 public sealed class MessageBodyShould
 {
     [Fact]
+    public void CopyForDisplay_SharingTheBytesButNotTheTextCache()
+    {
+        // Arrange
+        var body = MessageBody.FromBytes(BinaryData.FromBytes(new byte[] { 0xFF, 0x01 }));
+
+        // Act
+        var copy = body.CopyForDisplay();
+
+        // Assert
+        copy.ShouldNotBeSameAs(body);
+        copy.ShouldBe(body);
+        copy.Bytes.ShouldBeSameAs(body.Bytes);
+        copy.Text.ShouldBe("FF 01");
+    }
+
+    [Fact]
     public void BeTextWithUnchangedContent_WhenBytesAreValidUtf8()
     {
         // Arrange

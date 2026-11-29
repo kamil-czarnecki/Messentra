@@ -4,6 +4,7 @@ using Messentra.Domain;
 using Messentra.Features.Jobs.ExportMessages;
 using Messentra.Features.Jobs.ExportSelectedMessages;
 using Messentra.Features.Jobs.ImportMessages;
+using Messentra.Features.Jobs.ReplayMessages;
 using Messentra.Infrastructure.Security;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
@@ -25,15 +26,16 @@ public sealed class JobConfiguration : IEntityTypeConfiguration<Job>
             .HasDiscriminator<string>("Type")
             .HasValue<ExportMessagesJob>("ExportMessagesJob")
             .HasValue<ImportMessagesJob>("ImportMessagesJob")
-            .HasValue<ExportSelectedMessagesJob>("ExportSelectedMessagesJob");
+            .HasValue<ExportSelectedMessagesJob>("ExportSelectedMessagesJob")
+            .HasValue<ReplayMessagesJob>("ReplayMessagesJob");
         builder.Property(x => x.Label).HasMaxLength(200).IsRequired();
         // Job input carries the ConnectionConfig (incl. connection strings), so protect it like the Connections table
         builder.Property<string?>("InputRaw")
             .HasConversion(
                 v => v == null ? null : ConnectionStringProtection.Protect(v),
-                v => v == null ? null : UnprotectInput(v))
-            .HasMaxLength(5000);
-        builder.Property("OutputRaw").HasMaxLength(5000);
+                v => v == null ? null : UnprotectInput(v));
+        // Replay output lists the handled sequence numbers, so it isn't length-limited either
+        builder.Property("OutputRaw");
         builder.Property(x => x.Status).HasConversion<EnumToStringConverter<JobStatus>>().HasMaxLength(50).IsRequired();
         builder.Property(x => x.StageProgress)
             .HasConversion(
