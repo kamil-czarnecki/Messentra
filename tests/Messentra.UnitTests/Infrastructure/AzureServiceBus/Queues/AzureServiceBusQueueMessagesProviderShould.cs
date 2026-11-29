@@ -375,7 +375,7 @@ public sealed class AzureServiceBusQueueMessagesProviderShould
 
         // Assert
         var msg = result.Single();
-        msg.Message.Body.ShouldBe("{\"key\":\"value\"}");
+        msg.Message.Body.Text.ShouldBe("{\"key\":\"value\"}");
         msg.Message.BrokerProperties.MessageId.ShouldBe("msg-1");
         msg.Message.BrokerProperties.SequenceNumber.ShouldBe(100L);
         msg.Message.BrokerProperties.CorrelationId.ShouldBe("corr-1");
@@ -554,6 +554,31 @@ public sealed class AzureServiceBusQueueMessagesProviderShould
 
         // Assert
         await Should.ThrowAsync<ServiceBusException>(act);
+    }
+
+    [Fact]
+    public async Task Get_PreservesNonUtf8MessageBodyBytes()
+    {
+        // Arrange
+        var info = new ConnectionInfo.ConnectionString(ConnectionString);
+        var options = new FetchMessagesOptions(FetchMode.Peek, FetchReceiveMode.PeekLock, 1, null, TimeSpan.FromSeconds(10));
+        byte[] bodyBytes = [0xFF, 0xFE, 0x00, 0x80, 0x1F, 0x8B];
+        var message = ServiceBusModelFactory.ServiceBusReceivedMessage(
+            body: new BinaryData(bodyBytes),
+            messageId: "binary-msg",
+            sequenceNumber: 1);
+
+        _receiver
+            .Setup(x => x.PeekMessagesAsync(1, null, It.IsAny<CancellationToken>()))
+            .ReturnsAsync([message]);
+
+        // Act
+        var result = await _sut.Get(info, QueueName, options, CancellationToken.None);
+
+        // Assert
+        var body = result.Single().Message.Body;
+        body.Type.ShouldBe(BodyType.Binary);
+        body.Bytes.ToArray().ShouldBe(bodyBytes);
     }
 
     private static IReadOnlyList<ServiceBusReceivedMessage> CreateMessages(int count, long startSequenceNumber = 0) =>

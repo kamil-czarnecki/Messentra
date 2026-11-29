@@ -129,7 +129,7 @@ public abstract class AzureServiceBusProviderBase(IAzureServiceBusClientFactory 
             message.DeadLetterReason,
             message.DeadLetterErrorDescription);
         var messageDto = new MessageDto(
-            message.Body.ToString(),
+            MessageBody.FromBytes(message.Body),
             brokerProperties,
             message.ApplicationProperties);
 

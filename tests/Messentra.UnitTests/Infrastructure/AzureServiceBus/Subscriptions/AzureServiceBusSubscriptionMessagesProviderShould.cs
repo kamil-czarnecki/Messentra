@@ -286,7 +286,7 @@ public sealed class AzureServiceBusSubscriptionMessagesProviderShould
 
         // Assert
         var msg = result.Single();
-        msg.Message.Body.ShouldBe("{\"key\":\"value\"}");
+        msg.Message.Body.Text.ShouldBe("{\"key\":\"value\"}");
         msg.Message.BrokerProperties.MessageId.ShouldBe("msg-1");
         msg.Message.BrokerProperties.SequenceNumber.ShouldBe(100L);
         msg.Message.BrokerProperties.CorrelationId.ShouldBe("corr-1");

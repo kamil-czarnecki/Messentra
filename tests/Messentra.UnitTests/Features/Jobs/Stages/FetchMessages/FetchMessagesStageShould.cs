@@ -213,7 +213,7 @@ public sealed class FetchMessagesStageShould : InMemoryDbTestBase
             {
                 var sequenceNumber = startingSequence + i;
                 var message = new MessageDto(
-                    Body: "{}",
+                    Body: MessageBody.FromText("{}"),
                     BrokerProperties: new BrokerProperties(
                         MessageId: $"msg-{sequenceNumber}",
                         SequenceNumber: sequenceNumber,

@@ -49,7 +49,8 @@ public sealed class MessageGridShould : ComponentTestBase
     private static ServiceBusMessage BuildServiceBusMessage(
         Mock<IServiceBusMessageContext>? contextMock = null,
         string messageId = "msg-1",
-        long sequenceNumber = 1)
+        long sequenceNumber = 1,
+        MessageBody? body = null)
     {
         var brokerProperties = new BrokerProperties(
             MessageId: messageId,
@@ -62,7 +63,7 @@ public sealed class MessageGridShould : ComponentTestBase
             DeliveryCount: 1,
             Label: null, To: null, ReplyTo: null, PartitionKey: null, ContentType: null,
             DeadLetterReason: null, DeadLetterErrorDescription: null);
-        var dto = new MessageDto("Hello", brokerProperties, new Dictionary<string, object>());
+        var dto = new MessageDto(body ?? MessageBody.FromText("Hello"), brokerProperties, new Dictionary<string, object>());
         return new ServiceBusMessage(dto, contextMock?.Object ?? new Mock<IServiceBusMessageContext>().Object);
     }
 
@@ -339,6 +340,27 @@ public sealed class MessageGridShould : ComponentTestBase
     }
 
     [Fact]
+    public async Task ShowBinaryBodyAsHexInMessageDetails()
+    {
+        // Arrange
+        var binary = MessageBody.FromBytes(BinaryData.FromBytes(new byte[] { 0xFF, 0xFE, 0x00, 0x80, 0x1F, 0x8B }));
+        SetupFetchResponse(BuildServiceBusMessage(messageId: "binary-msg", body: binary));
+        var cut = RenderMessageGrid(BuildQueueNode());
+
+        // Act
+        await FetchMessagesThroughUi(cut);
+        await cut.WaitForAssertionAsync(() => cut.Markup.ShouldContain("binary-msg"));
+        SelectFirstMessageInGrid(cut);
+
+        // Assert
+        await cut.WaitForAssertionAsync(() =>
+        {
+            cut.Markup.ShouldContain("Binary body (6 bytes), not UTF-8 text, shown as hex");
+            cut.Find("pre.binary-body").TextContent.ShouldBe("FF FE 00 80 1F 8B");
+        });
+    }
+
+    [Fact]
     public async Task ClearMessagesWhenNavigatingToDifferentConnection()
     {
         // Arrange
@@ -576,6 +598,7 @@ public sealed class MessageGridShould : ComponentTestBase
     {
         // Arrange
         var startedCompletes = 0;
+        var bothCompletesStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var releaseCompletes = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         ServiceBusMessage BuildGatedMessage(string messageId, long sequenceNumber)
         {
@@ -584,7 +607,8 @@ public sealed class MessageGridShould : ComponentTestBase
                 .Setup(x => x.Complete(It.IsAny<CancellationToken>()))
                 .Returns(async () =>
                 {
-                    Interlocked.Increment(ref startedCompletes);
+                    if (Interlocked.Increment(ref startedCompletes) == 2)
+                        bothCompletesStarted.SetResult();
                     await releaseCompletes.Task;
                 });
             return BuildServiceBusMessage(context, messageId, sequenceNumber);
@@ -607,7 +631,8 @@ public sealed class MessageGridShould : ComponentTestBase
         await SelectAllMessagesInGrid(cut, 2);
         cut.FindAll("button").Single(x => x.TextContent.Trim() == "Resend").Click();
         await MudDialog.Find("button:contains('Resend All')").ClickAsync();
-        await MudDialog.WaitForAssertionAsync(() => Volatile.Read(ref startedCompletes).ShouldBe(2));
+        // Completes start on the thread pool while nothing re-renders, so wait for the signal, not for a render
+        await bothCompletesStarted.Task.WaitAsync(TimeSpan.FromSeconds(10));
         await MudDialog.InvokeAsync(() => { });
         await MudDialog.InvokeAsync(() => { });
         var countersWhileCompleting = ReadProgressCounters();

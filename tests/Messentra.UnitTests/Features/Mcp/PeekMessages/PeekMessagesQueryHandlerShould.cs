@@ -97,6 +97,23 @@ public sealed class PeekMessagesQueryHandlerShould
     }
 
     [Fact]
+    public async Task ReturnBinaryBodyAsHexWithBinaryBodyType()
+    {
+        // Arrange
+        var binary = MessageBody.FromBytes(BinaryData.FromBytes(new byte[] { 0xFF, 0x00, 0x1F }));
+        _queueProvider.Setup(p => p.Get(It.IsAny<ConnectionInfo>(), It.IsAny<string>(), It.IsAny<FetchMessagesOptions>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync([MakeMessage(messageBody: binary)]);
+
+        // Act
+        var result = await _sut.Handle(MakeQuery("orders"), CancellationToken.None);
+
+        // Assert
+        var message = result.AsT0.Messages.Single();
+        message.BodyType.ShouldBe(BodyType.Binary);
+        message.Body.ShouldBe("FF 00 1F");
+    }
+
+    [Fact]
     public async Task PassPeekModeAndSubqueue_ToProvider()
     {
         _queueProvider.Setup(p => p.Get(It.IsAny<ConnectionInfo>(), It.IsAny<string>(), It.IsAny<FetchMessagesOptions>(), It.IsAny<CancellationToken>()))
@@ -154,10 +171,11 @@ public sealed class PeekMessagesQueryHandlerShould
     private static ServiceBusMessage MakeMessage(
         long sequenceNumber = 1,
         string body = "{}",
-        Dictionary<string, object>? applicationProperties = null)
+        Dictionary<string, object>? applicationProperties = null,
+        MessageBody? messageBody = null)
         => new(
             new MessageDto(
-                Body: body,
+                Body: messageBody ?? MessageBody.FromText(body),
                 BrokerProperties: new BrokerProperties(
                     MessageId: Guid.NewGuid().ToString(),
                     SequenceNumber: sequenceNumber,

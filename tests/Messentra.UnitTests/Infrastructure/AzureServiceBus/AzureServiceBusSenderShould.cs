@@ -395,7 +395,7 @@ public sealed class AzureServiceBusSenderShould
         IReadOnlyDictionary<string, object>? applicationProperties = null) =>
         new(
             ResourceTreeNode: null!,
-            Body: body,
+            Body: BinaryData.FromString(body),
             MessageId: messageId,
             Label: label,
             CorrelationId: correlationId,

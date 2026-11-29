@@ -43,7 +43,8 @@ public sealed class ResendMessagesDialogShould : ComponentTestBase
     private static ServiceBusMessage BuildMessage(
         long sequenceNumber = 1,
         string? messageId = "msg-1",
-        string body = "{}")
+        string body = "{}",
+        MessageBody? messageBody = null)
     {
         var brokerProperties = new BrokerProperties(
             MessageId: messageId,
@@ -64,7 +65,7 @@ public sealed class ResendMessagesDialogShould : ComponentTestBase
             ContentType: null,
             DeadLetterReason: null,
             DeadLetterErrorDescription: null);
-        var dto = new MessageDto(body, brokerProperties, new Dictionary<string, object>());
+        var dto = new MessageDto(messageBody ?? MessageBody.FromText(body), brokerProperties, new Dictionary<string, object>());
         return new ServiceBusMessage(dto, new Mock<IServiceBusMessageContext>().Object);
     }
 
@@ -87,6 +88,35 @@ public sealed class ResendMessagesDialogShould : ComponentTestBase
         cut.Markup.ShouldContain("SEQ #2");
         cut.Markup.ShouldContain("msg-1");
         cut.Markup.ShouldContain("msg-2");
+    }
+
+    [Fact]
+    public async Task ShowBinaryBodyReadOnlyAndResendOriginalBytes()
+    {
+        // Arrange
+        byte[] bytes = [0xFF, 0xFE, 0x00, 0x80];
+        var messages = new List<ServiceBusMessage>
+        {
+            BuildMessage(messageBody: MessageBody.FromBytes(BinaryData.FromBytes(bytes)))
+        };
+        var cut = RenderDialog<ResendMessagesDialog>(p =>
+        {
+            p[nameof(ResendMessagesDialog.Messages)] = messages;
+            p[nameof(ResendMessagesDialog.ResourceTreeNode)] = BuildQueueNode();
+        }, out var dialogRef);
+
+        var markupBeforeResend = cut.Markup;
+        var isBodyReadOnly = cut.Find("textarea").HasAttribute("readonly");
+
+        // Act
+        await cut.Find("button:contains('Resend All')").ClickAsync();
+
+        // Assert
+        markupBeforeResend.ShouldContain("Binary body (4 bytes), shown as hex and sent unchanged");
+        isBodyReadOnly.ShouldBeTrue();
+        var result = await dialogRef.Result;
+        var commands = result!.Data.ShouldBeAssignableTo<IReadOnlyList<SendMessageBatchItem>>();
+        commands![0].Body.ToArray().ShouldBe(bytes);
     }
 
     [Fact]
@@ -183,6 +213,6 @@ public sealed class ResendMessagesDialogShould : ComponentTestBase
 
         var result = await dialogRef.Result;
         var commands = result!.Data.ShouldBeAssignableTo<IReadOnlyList<SendMessageBatchItem>>();
-        commands![0].Body.ShouldBe("edited body");
+        commands![0].Body.ToString().ShouldBe("edited body");
     }
 }

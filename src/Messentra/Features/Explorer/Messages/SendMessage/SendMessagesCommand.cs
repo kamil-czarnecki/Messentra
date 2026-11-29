@@ -5,7 +5,7 @@ namespace Messentra.Features.Explorer.Messages.SendMessage;
 
 public sealed record SendMessageBatchItem(
     long SourceSequenceNumber,
-    string Body,
+    BinaryData Body,
     string? MessageId,
     string? Label,
     string? CorrelationId,

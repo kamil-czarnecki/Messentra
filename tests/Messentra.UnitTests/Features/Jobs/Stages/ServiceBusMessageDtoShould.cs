@@ -13,7 +13,7 @@ public sealed class ServiceBusMessageDtoShould
     {
         // Arrange
         var message = new MessageDto(
-            Body: "{\"key\":\"value\"}",
+            Body: MessageBody.FromText("{\"key\":\"value\"}"),
             BrokerProperties: CreateBrokerProperties("application/json"),
             ApplicationProperties: new Dictionary<string, object>());
 
@@ -30,7 +30,7 @@ public sealed class ServiceBusMessageDtoShould
     {
         // Arrange
         var message = new MessageDto(
-            Body: "{ invalid-json",
+            Body: MessageBody.FromText("{ invalid-json"),
             BrokerProperties: CreateBrokerProperties("application/json"),
             ApplicationProperties: new Dictionary<string, object>());
 
@@ -39,6 +39,59 @@ public sealed class ServiceBusMessageDtoShould
 
         // Assert
         result.Message.ShouldBe("{ invalid-json");
+    }
+
+    [Fact]
+    public void StoreBinaryBodyAsBase64WithBinaryBodyType()
+    {
+        // Arrange
+        var message = new MessageDto(
+            Body: MessageBody.FromBytes(BinaryData.FromBytes(new byte[] { 0xFF, 0xFE, 0x00, 0x80, 0x1F, 0x8B })),
+            BrokerProperties: CreateBrokerProperties("application/json"),
+            ApplicationProperties: new Dictionary<string, object>());
+
+        // Act
+        var result = ServiceBusMessageDto.From(message);
+
+        // Assert
+        result.BodyType.ShouldBe(BodyType.Binary);
+        result.Message.ShouldBe("//4AgB+L");
+    }
+
+    [Fact]
+    public void NotWriteBodyType_WhenBodyIsText()
+    {
+        // Arrange
+        var message = new MessageDto(
+            Body: MessageBody.FromText("plain"),
+            BrokerProperties: CreateBrokerProperties("text/plain"),
+            ApplicationProperties: new Dictionary<string, object>());
+
+        // Act
+        var json = JsonSerializer.Serialize(
+            ServiceBusMessageDto.From(message),
+            Messentra.Infrastructure.Database.JsonSerializerOptions.Default);
+
+        // Assert
+        json.ShouldNotContain("bodyType");
+    }
+
+    [Fact]
+    public void ReadExportWithoutBodyTypeAsText()
+    {
+        // Arrange
+        const string exportedBeforeBodyType = """
+            { "message": "hello", "properties": { "contentType": "text/plain" }, "applicationProperties": {} }
+            """;
+
+        // Act
+        var result = JsonSerializer.Deserialize<ServiceBusMessageDto>(
+            exportedBeforeBodyType,
+            Messentra.Infrastructure.Database.JsonSerializerOptions.Default)!;
+
+        // Assert
+        result.BodyType.ShouldBeNull();
+        ((JsonElement)result.Message).GetString().ShouldBe("hello");
     }
 
     private static BrokerProperties CreateBrokerProperties(string? contentType) => new(

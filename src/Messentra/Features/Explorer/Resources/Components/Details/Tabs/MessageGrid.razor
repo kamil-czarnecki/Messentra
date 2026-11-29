@@ -105,7 +105,17 @@
                      Rounded="false" ApplyEffectsToContainer="true" @bind-ActivePanelIndex="@_activePanelIndex">
                 <MudTabPanel Text="Body" Class="pa-0">
                     <MudStack Justify="Justify.Center" Class="pa-6">
-                        <JsonViewer Json="@context.Item.Message.Body"/>
+                        @if (context.Item.Message.Body.Type == BodyType.Binary)
+                        {
+                            <MudText Typo="Typo.caption" Color="Color.Secondary">
+                                Binary body (@context.Item.Message.Body.Length bytes), not UTF-8 text, shown as hex
+                            </MudText>
+                            <pre class="binary-body">@context.Item.Message.Body.Text</pre>
+                        }
+                        else
+                        {
+                            <JsonViewer Json="@context.Item.Message.Body.Text"/>
+                        }
                     </MudStack>
                 </MudTabPanel>
                 <MudTabPanel Text="Properties" Class="pa-0">

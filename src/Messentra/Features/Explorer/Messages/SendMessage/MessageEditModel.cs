@@ -6,6 +6,9 @@ namespace Messentra.Features.Explorer.Messages.SendMessage;
 public sealed class MessageEditModel
 {
     public string Body { get; set; } = string.Empty;
+    // Set for binary (non UTF-8) bodies: sent unchanged; Body then only holds their hex for display
+    public BinaryData? BinaryBody { get; private init; }
+    public bool IsBinaryBody => BinaryBody is not null;
     public BodyFormat BodyFormat { get; set; } = BodyFormat.Json;
     public string? MessageId { get; set; }
     public string? Label { get; set; }
@@ -24,7 +27,8 @@ public sealed class MessageEditModel
     {
         var model = new MessageEditModel
         {
-            Body = dto.Body,
+            Body = dto.Body.Text,
+            BinaryBody = dto.Body.Type == BodyType.Binary ? dto.Body.Bytes : null,
             MessageId = null,
             Label = dto.BrokerProperties.Label,
             CorrelationId = dto.BrokerProperties.CorrelationId,
@@ -49,7 +53,7 @@ public sealed class MessageEditModel
     public SendMessageCommand ToSendMessageCommand(ResourceTreeNode resourceTreeNode) =>
         new(
             ResourceTreeNode: resourceTreeNode,
-            Body: Body,
+            Body: BinaryBody ?? BinaryData.FromString(Body),
             MessageId: NullIfEmpty(MessageId),
             Label: NullIfEmpty(Label),
             CorrelationId: NullIfEmpty(CorrelationId),
@@ -66,7 +70,7 @@ public sealed class MessageEditModel
     public SendMessageBatchItem ToSendMessageBatchItem(long sourceSequenceNumber) =>
         new(
             SourceSequenceNumber: sourceSequenceNumber,
-            Body: Body,
+            Body: BinaryBody ?? BinaryData.FromString(Body),
             MessageId: NullIfEmpty(MessageId),
             Label: NullIfEmpty(Label),
             CorrelationId: NullIfEmpty(CorrelationId),
@@ -82,7 +86,7 @@ public sealed class MessageEditModel
 
     public void FormatBodyAsJson()
     {
-        if (BodyFormat != BodyFormat.Json || string.IsNullOrWhiteSpace(Body))
+        if (IsBinaryBody || BodyFormat != BodyFormat.Json || string.IsNullOrWhiteSpace(Body))
             return;
 
         try

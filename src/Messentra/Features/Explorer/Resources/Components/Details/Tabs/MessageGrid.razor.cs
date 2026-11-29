@@ -323,7 +323,7 @@ public partial class MessageGrid : IDisposable
         var t = term.Trim();
         var b = msg.Message.BrokerProperties;
 
-        if (msg.Message.Body.Contains(t, StringComparison.OrdinalIgnoreCase))
+        if (msg.Message.Body.Text.Contains(t, StringComparison.OrdinalIgnoreCase))
             return true;
 
         if (b.SequenceNumber.ToString().Contains(t, StringComparison.OrdinalIgnoreCase)) return true;

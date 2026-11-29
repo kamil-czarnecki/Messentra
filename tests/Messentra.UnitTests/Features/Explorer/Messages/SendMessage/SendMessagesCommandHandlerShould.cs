@@ -163,7 +163,7 @@ public sealed class SendMessagesCommandHandlerShould
     private static SendMessageBatchItem BuildBatchItem(long sourceSequenceNumber) =>
         new(
             SourceSequenceNumber: sourceSequenceNumber,
-            Body: "hello",
+            Body: BinaryData.FromString("hello"),
             MessageId: null,
             Label: null,
             CorrelationId: null,

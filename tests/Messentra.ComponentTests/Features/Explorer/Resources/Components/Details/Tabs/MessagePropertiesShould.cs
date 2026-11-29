@@ -54,7 +54,7 @@ public sealed class MessagePropertiesShould : ComponentTestBase
             DeadLetterReason: null,
             DeadLetterErrorDescription: null);
 
-        var dto = new MessageDto("Body", brokerProperties, appProperties);
+        var dto = new MessageDto(MessageBody.FromText("Body"), brokerProperties, appProperties);
         return new ServiceBusMessage(dto, new Mock<IServiceBusMessageContext>().Object);
     }
 }

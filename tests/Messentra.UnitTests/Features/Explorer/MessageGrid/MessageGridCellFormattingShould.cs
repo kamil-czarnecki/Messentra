@@ -13,7 +13,7 @@ public sealed class MessageGridCellFormattingShould
         IReadOnlyDictionary<string, object>? appProps = null)
     {
         var dto = new MessageDto(
-            Body: string.Empty,
+            Body: MessageBody.FromText(string.Empty),
             BrokerProperties: brokerProps,
             ApplicationProperties: appProps ?? new Dictionary<string, object>());
         return new ServiceBusMessage(dto, Mock.Of<IServiceBusMessageContext>());

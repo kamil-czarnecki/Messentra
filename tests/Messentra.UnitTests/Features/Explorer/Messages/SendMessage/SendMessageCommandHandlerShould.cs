@@ -180,7 +180,7 @@ public sealed class SendMessageCommandHandlerShould
     private static SendMessageCommand BuildCommand(ResourceTreeNode node, string body = "hello") =>
         new(
             ResourceTreeNode: node,
-            Body: body,
+            Body: BinaryData.FromString(body),
             MessageId: null,
             Label: null,
             CorrelationId: null,

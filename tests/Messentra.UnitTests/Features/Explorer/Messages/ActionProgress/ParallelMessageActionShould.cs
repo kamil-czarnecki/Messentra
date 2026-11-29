@@ -65,7 +65,7 @@ public sealed class ParallelMessageActionShould
                 ExpiresAtUtc: DateTime.UtcNow.AddDays(1), DeliveryCount: 1,
                 Label: null, To: null, ReplyTo: null, PartitionKey: null, ContentType: null,
                 DeadLetterReason: null, DeadLetterErrorDescription: null);
-            var dto = new MessageDto("body", brokerProperties, new Dictionary<string, object>());
+            var dto = new MessageDto(MessageBody.FromText("body"), brokerProperties, new Dictionary<string, object>());
             return new ServiceBusMessage(dto, new Mock<IServiceBusMessageContext>().Object);
         }).ToList();
 
