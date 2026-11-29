@@ -50,6 +50,22 @@ public sealed class JobShould
     }
 
     [Fact]
+    public void ReportUpdatesInOrderAsTheyHappen()
+    {
+        // Arrange
+        var sut = CreateJob();
+        var reported = new List<int>();
+        sut.Subscribe(update => reported.Add(update.StageProgress!.Progress));
+
+        // Act
+        for (var progress = 0; progress <= 100; progress++)
+            sut.UpdateProgress("Stage", progress);
+
+        // Assert
+        reported.ShouldBe(Enumerable.Range(0, 101));
+    }
+
+    [Fact]
     public void SetStartedAtOnlyOnce_WhenRunningStatusUpdatedMultipleTimes()
     {
         // Arrange

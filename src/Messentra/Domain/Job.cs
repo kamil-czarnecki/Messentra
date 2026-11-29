@@ -8,7 +8,8 @@ public abstract class Job
     public JobStatus Status { get; private set; } = JobStatus.Queued;
 
     public StageProgress StageProgress { get; private set; } = new("Initializing", 0);
-    protected IProgress<JobProgressUpdate> ProgressReporter { get; private set; } = new Progress<JobProgressUpdate>();
+    // Called synchronously: Progress<T> posts each update to the thread pool separately, so updates could arrive out of order
+    protected IProgress<JobProgressUpdate> ProgressReporter { get; private set; } = new SynchronousProgress(_ => { });
     public int CurrentStageIndex { get; set; }
 
     protected string? InputRaw { get; init; }
@@ -27,7 +28,7 @@ public abstract class Job
     public abstract IReadOnlyList<Type> Stages { get; }
 
     public void Subscribe(Action<JobProgressUpdate> callback) =>
-        ProgressReporter = new Progress<JobProgressUpdate>(callback);
+        ProgressReporter = new SynchronousProgress(callback);
     
     public void UpdateProgress(string stage, int progress)
     {
@@ -68,6 +69,11 @@ public abstract class Job
         UpdatedAt = DateTime.UtcNow;
         
         ProgressReporter.Report(new JobProgressUpdate(Id, Status, StageProgress, RetryCount, LastError, OutputRaw));
+    }
+
+    private sealed class SynchronousProgress(Action<JobProgressUpdate> callback) : IProgress<JobProgressUpdate>
+    {
+        public void Report(JobProgressUpdate value) => callback(value);
     }
 }
 
