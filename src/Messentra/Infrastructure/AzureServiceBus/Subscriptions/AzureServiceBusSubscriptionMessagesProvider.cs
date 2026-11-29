@@ -47,11 +47,19 @@ public sealed class AzureServiceBusSubscriptionMessagesProvider : AzureServiceBu
                 {
                     var remaining = options.MessageCount - messages.Count;
 
-                    var batch = options.Mode == FetchMode.Peek
-                        ? await receiver.PeekMessagesAsync(Math.Min(remaining, 1000), nextPeekSequence,
-                            cancellationToken)
-                        : await receiver.ReceiveMessagesAsync(Math.Min(remaining, 1000), options.WaitTime,
-                            cancellationToken);
+                    IReadOnlyList<ServiceBusReceivedMessage> batch;
+                    try
+                    {
+                        batch = options.Mode == FetchMode.Peek
+                            ? await receiver.PeekMessagesAsync(Math.Min(remaining, 1000), nextPeekSequence,
+                                cancellationToken)
+                            : await receiver.ReceiveMessagesAsync(Math.Min(remaining, 1000), options.WaitTime,
+                                cancellationToken);
+                    }
+                    catch when (IsAlreadyDeletedFromBroker(options, messages))
+                    {
+                        break;
+                    }
 
                     if (batch.Count == 0)
                         break;

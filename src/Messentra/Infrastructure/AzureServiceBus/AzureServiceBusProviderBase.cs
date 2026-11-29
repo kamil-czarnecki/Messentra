@@ -88,6 +88,14 @@ public abstract class AzureServiceBusProviderBase(IAzureServiceBusClientFactory 
             _ => throw new InvalidOperationException("Invalid fetch messages mode")
         };
 
+    // In ReceiveAndDelete mode the broker deletes every received batch immediately, so when a later
+    // receive fails the messages received so far must still be returned - otherwise they are lost.
+    protected static bool IsAlreadyDeletedFromBroker(
+        FetchMessagesOptions options,
+        IReadOnlyCollection<ServiceBusReceivedMessage> receivedMessages) =>
+        options is { Mode: FetchMode.Receive, ReceiveMode: FetchReceiveMode.ReceiveAndDelete } &&
+        receivedMessages.Count > 0;
+
     protected static ServiceBusMessage Map(
         FetchMessagesOptions options,
         ServiceBusReceiver receiver,
