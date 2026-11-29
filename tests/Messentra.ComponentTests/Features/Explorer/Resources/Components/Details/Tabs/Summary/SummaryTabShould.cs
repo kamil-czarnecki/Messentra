@@ -25,6 +25,22 @@ public sealed class SummaryTabShould : SummaryTabTestBase
     }
 
     [Fact]
+    public async Task GroupByATypedBrokerProperty()
+    {
+        // Arrange
+        SetupPeek(Message(1), Message(2), Message(3));
+        var cut = RenderSummaryTab(Queue());
+        await SelectView(cut, "Active");
+        await AddField(cut, "DeliveryCount");
+
+        // Act
+        Scan(cut);
+
+        // Assert
+        await cut.WaitForAssertionAsync(() => Rows(cut).ShouldBe([("10", "3")]));
+    }
+
+    [Fact]
     public async Task ShowCountsPerPayloadType_AfterScanningActive()
     {
         // Arrange

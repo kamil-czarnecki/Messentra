@@ -117,6 +117,25 @@ public sealed class SummaryReplayShould : SummaryTabTestBase
     }
 
     [Fact]
+    public async Task ReplayTheResourceTheRowCameFrom_WhenTheSelectionChangesWhileConfirming()
+    {
+        // Arrange
+        var node = Queue();
+        Populate(node, Message(1, reason: "Timeout"));
+        var cut = RenderSummaryTab(node);
+        cut.Find("button.summary-replay").Click();
+        await cut.WaitForAssertionAsync(() => MudDialog.Markup.ShouldContain("Replay 1 dead-lettered message"));
+        cut.Render(p => p.Add(x => x.ResourceTreeNode, Queue("payments")));
+
+        // Act
+        await MudDialog.FindAll("button").Single(b => b.TextContent.Trim() == "Create replay job").ClickAsync();
+
+        // Assert
+        await cut.WaitForAssertionAsync(() => MockDispatcher.Verify(x => x.Dispatch(It.Is<EnqueueReplayMessagesAction>(a =>
+            a.Request.Source == new ResourceTarget.Queue("orders", SubQueue.DeadLetter))), Times.Once));
+    }
+
+    [Fact]
     public async Task LogActivityAndShowSnackbar_WhenConfirmed()
     {
         // Arrange

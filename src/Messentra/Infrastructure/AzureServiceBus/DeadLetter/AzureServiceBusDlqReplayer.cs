@@ -88,8 +88,7 @@ public sealed class AzureServiceBusDlqReplayer(IAzureServiceBusClientFactory cli
                 if (targets.Count > 0)
                 {
                     await RenewDueLocks(receiver, run, renewAfter, ct);
-                    await ReplayBatch(receiver, sender, targets, run, ct);
-                    await onBatchCommitted(run.Result(notFound: 0, unreachable: 0));
+                    await ReplayBatch(receiver, sender, targets, run, onBatchCommitted, ct);
                 }
             }
 
@@ -112,33 +111,69 @@ public sealed class AzureServiceBusDlqReplayer(IAzureServiceBusClientFactory cli
         }
     }
 
+    /// <summary>
+    /// Moves the targets of one received batch in send batches that fit Service Bus's size limit; each send batch and
+    /// the completes of its originals commit in one transaction, after which progress is reported.
+    /// </summary>
     private static async Task ReplayBatch(
         ServiceBusReceiver receiver,
         ServiceBusSender sender,
         IReadOnlyList<ServiceBusReceivedMessage> targets,
         ReplayRun run,
+        Func<DlqReplayResult, Task> onBatchCommitted,
         CancellationToken ct)
     {
-        try
+        var pending = new Queue<ServiceBusReceivedMessage>(targets);
+        while (pending.Count > 0)
         {
-            // All copies and completes of the batch commit together when the scope is disposed
-            using (var scope = new TransactionScope(TransactionScopeAsyncFlowOption.Enabled))
+            var chunk = new List<ServiceBusReceivedMessage>();
+            try
             {
-                await sender.SendMessagesAsync(targets.Select(CreateCopy).ToList(), ct);
-                await Task.WhenAll(targets.Select(m => receiver.CompleteMessageAsync(m, ct)));
-                scope.Complete();
+                using var batch = await sender.CreateMessageBatchAsync(ct);
+                while (pending.Count > 0 && batch.TryAddMessage(CreateCopy(pending.Peek())))
+                    chunk.Add(pending.Dequeue());
+
+                if (chunk.Count == 0)
+                {
+                    // Doesn't fit even in an empty batch: it can't be sent at all
+                    await Fail(receiver, run, [pending.Dequeue()], "The message is too large to send to Service Bus.");
+                    continue;
+                }
+
+                // The copies and completes of this send batch commit together when the scope is disposed
+                using (var scope = new TransactionScope(TransactionScopeAsyncFlowOption.Enabled))
+                {
+                    await sender.SendMessagesAsync(batch, ct);
+                    await Task.WhenAll(chunk.Select(m => receiver.CompleteMessageAsync(m, ct)));
+                    scope.Complete();
+                }
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                // Rolled back as a whole: nothing of this send batch was sent or removed. If the batch couldn't even be
+                // created, the remaining targets fail too.
+                var failed = chunk.Count > 0 ? chunk : pending.ToList();
+                if (chunk.Count == 0)
+                    pending.Clear();
+                await Fail(receiver, run, failed, ex.Message);
+                continue;
             }
 
-            run.Replayed.AddRange(targets.Select(m => m.SequenceNumber));
+            run.Replayed.AddRange(chunk.Select(m => m.SequenceNumber));
+            await onBatchCommitted(run.Result(notFound: 0, unreachable: 0));
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+    }
+
+    private static async Task Fail(
+        ServiceBusReceiver receiver,
+        ReplayRun run,
+        IReadOnlyList<ServiceBusReceivedMessage> messages,
+        string reason)
+    {
+        foreach (var message in messages)
         {
-            // Rolled back as a whole: nothing of this batch was sent or removed
-            foreach (var message in targets)
-            {
-                run.Failures.Add(new DlqReplayFailure(message.SequenceNumber, ex.Message));
-                await TryAbandon(receiver, message);
-            }
+            run.Failures.Add(new DlqReplayFailure(message.SequenceNumber, reason));
+            await TryAbandon(receiver, message);
         }
     }
 

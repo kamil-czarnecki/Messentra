@@ -23,6 +23,36 @@ public sealed class MessageFieldResolverShould
     }
 
     [Fact]
+    public void ResolveEveryBrokerField()
+    {
+        // Arrange
+        var broker = Broker(label: "Orders", deadLetterReason: "MaxDelivery", deadLetterDescription: "Too many") with
+        {
+            DeadLetterSource = "orders-in", DeliveryCount = 10, PartitionKey = "pk", ReplyToSessionId = "rs"
+        };
+        string[] names = ["Subject", "DeadLetterReason", "DeadLetterErrorDescription", "DeadLetterSource", "DeliveryCount", "PartitionKey", "ReplyToSessionId"];
+
+        // Act
+        var values = names.Select(n => MessageFieldResolver.Resolve(broker, new Dictionary<string, object>(), SummaryField.FromTypedName(n)));
+
+        // Assert
+        values.ShouldBe(["Orders", "MaxDelivery", "Too many", "orders-in", "10", "pk", "rs"]);
+    }
+
+    [Fact]
+    public void ResolveBrokerFieldByMcpName()
+    {
+        // Arrange
+        var broker = Broker() with { DeliveryCount = 7 };
+
+        // Act
+        var value = MessageFieldResolver.Resolve(broker, new Dictionary<string, object>(), "DeliveryCount");
+
+        // Assert
+        value.ShouldBe("7");
+    }
+
+    [Fact]
     public void ResolveApplicationProperty()
     {
         // Arrange

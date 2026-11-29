@@ -41,6 +41,7 @@ public partial class ResourceDetails
 
     private bool IsRefreshing => SelectedResource is { IsLoading: true };
     private bool ShowMessageTabs => SelectedResource is not TopicTreeNode;
+    private bool ShowSummaryTab => SelectedResource is QueueTreeNode or SubscriptionTreeNode;
     private bool IsMessagesOrDeadLetterTab => _activeDetailsTabIndex is 2 or 3;
     private bool IsMessagesTab => _activeDetailsTabIndex == 2;
     private SubQueue ActiveSubQueue => _activeDetailsTabIndex == 3 ? SubQueue.DeadLetter : SubQueue.Active;

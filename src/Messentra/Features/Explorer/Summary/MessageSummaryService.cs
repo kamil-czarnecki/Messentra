@@ -119,7 +119,10 @@ public sealed class MessageSummaryService(IMediator mediator, MessageSummaryStor
                     if (page.Count == 0)
                         break;
 
-                    var added = store.Append(key, page);
+                    // A replaced or cancelled scan's late page must not land in the newer summary
+                    if (!TryAppend(key, scan, page, out var added))
+                        break;
+
                     scanned += added;
                     // No new messages (all already scanned) means there's nothing further to read
                     if (added == 0)
@@ -142,6 +145,21 @@ public sealed class MessageSummaryService(IMediator mediator, MessageSummaryStor
 
             Update(key, scan, new SummaryScanState(false, count, scanned, error));
         });
+    }
+
+    private bool TryAppend(SummaryKey key, Scan scan, IReadOnlyCollection<ServiceBusMessage> page, out int added)
+    {
+        lock (_lock)
+        {
+            if (scan.Cts.IsCancellationRequested || !_scans.TryGetValue(key, out var current) || current != scan)
+            {
+                added = 0;
+                return false;
+            }
+
+            added = store.Append(key, page);
+            return true;
+        }
     }
 
     private void Update(SummaryKey key, Scan scan, SummaryScanState state)

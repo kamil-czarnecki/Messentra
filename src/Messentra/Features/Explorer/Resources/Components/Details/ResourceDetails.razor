@@ -71,20 +71,23 @@
                         <MudTabPanel Text="Dead-letter" Class="pa-0">
                             <MessagesTab ResourceTreeNode="@SelectedResource" SubQueue="SubQueue.DeadLetter" OnRefresh="@RefreshResource"/>
                         </MudTabPanel>
-                        <MudTabPanel Class="pa-0">
-                            <TabContent>
-                                <span class="summary-tab-header">
-                                    <span>Summary</span>
-                                    <MudTooltip Text="Experimental" Placement="Placement.Left">
-                                        <MudIcon Icon="@Icons.Material.Outlined.Science" Size="Size.Small" Color="Color.Warning"
-                                                 Title="Experimental" Class="summary-experimental-icon"/>
-                                    </MudTooltip>
-                                </span>
-                            </TabContent>
-                            <ChildContent>
-                                <SummaryTab ResourceTreeNode="@SelectedResource"/>
-                            </ChildContent>
-                        </MudTabPanel>
+                        @if (ShowSummaryTab)
+                        {
+                            <MudTabPanel Class="pa-0">
+                                <TabContent>
+                                    <span class="summary-tab-header">
+                                        <span>Summary</span>
+                                        <MudTooltip Text="Experimental" Placement="Placement.Left">
+                                            <MudIcon Icon="@Icons.Material.Outlined.Science" Size="Size.Small" Color="Color.Warning"
+                                                     Title="Experimental" Class="summary-experimental-icon"/>
+                                        </MudTooltip>
+                                    </span>
+                                </TabContent>
+                                <ChildContent>
+                                    <SummaryTab ResourceTreeNode="@SelectedResource"/>
+                                </ChildContent>
+                            </MudTabPanel>
+                        }
                     }
                 </MudTabs>
             </MudStack>

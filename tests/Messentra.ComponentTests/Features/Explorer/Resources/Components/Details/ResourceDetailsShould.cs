@@ -66,6 +66,20 @@ public sealed class ResourceDetailsShould : ComponentTestBase
     }
 
     [Fact]
+    public void NotShowSummaryTab_ForANodeThatIsNotAQueueOrSubscription()
+    {
+        // Arrange
+        var queue = BuildQueueNode();
+        var namespaceNode = new NamespaceTreeNode("conn", queue.ConnectionConfig);
+
+        // Act
+        var cut = Render<ResourceDetails>(p => p.Add(x => x.SelectedResource, namespaceNode));
+
+        // Assert
+        cut.FindAll(".mud-tab").ShouldNotContain(x => x.TextContent.Contains("Summary"));
+    }
+
+    [Fact]
     public void MarkSummaryTabAsExperimental()
     {
         // Arrange

@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Components.Web;
 using Bunit;
 using Messentra.Features.Explorer.Messages;
 using Messentra.Features.Explorer.Messages.FetchQueueMessages;
@@ -41,6 +42,25 @@ public sealed class SummaryMessagesDialogShould : SummaryTabTestBase
         // Assert
         await cut.WaitForAssertionAsync(() => cut.Find(".summary-message-body").TextContent.ShouldContain("seq"));
         MockMediator.Verify(x => x.Send(It.IsAny<FetchQueueMessagesQuery>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Theory]
+    [InlineData("Enter")]
+    [InlineData(" ")]
+    public async Task OpenAMessageFromTheKeyboard(string key)
+    {
+        // Arrange
+        var node = Queue();
+        var selection = Populate(node, [1], Message(1));
+        var cut = RenderMessagesDialog(node, selection);
+        var row = cut.Find("tr.summary-message-row");
+
+        // Act
+        await row.KeyDownAsync(new KeyboardEventArgs { Key = key });
+
+        // Assert
+        row.GetAttribute("tabindex").ShouldBe("0");
+        await cut.WaitForAssertionAsync(() => cut.Find(".summary-message-body").TextContent.ShouldContain("seq"));
     }
 
     [Fact]

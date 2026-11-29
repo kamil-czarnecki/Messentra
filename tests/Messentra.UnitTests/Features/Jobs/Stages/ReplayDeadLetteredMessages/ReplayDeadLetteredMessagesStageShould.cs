@@ -59,19 +59,38 @@ public sealed class ReplayDeadLetteredMessagesStageShould : InMemoryDbTestBase
     }
 
     [Fact]
-    public async Task CompleteWithCountsAndFirstFailure()
+    public async Task CompleteWithCounts()
     {
         // Arrange
         var job = await SavedJob(CreateReplayMessagesJobCommandHandlerShould.Request([1, 2, 3, 4, 5]));
-        SetupResult(new DlqReplayResult(2, 1, 0, 1, [new DlqReplayFailure(3, "lock lost")], [1, 2], [4], Unreachable: 1));
+        SetupResult(new DlqReplayResult(2, 0, 1, 1, [], [1, 2], [4], Unreachable: 1));
 
         // Act
         await Sut().Run(job, CancellationToken.None);
 
         // Assert
-        (job.Output!.Replayed, job.Output.Failed, job.Output.NotFound, job.Output.Unreachable, job.Output.Skipped).ShouldBe((2, 1, 0, 1, 1));
-        job.Output.FirstFailure.ShouldBe("seq 3: lock lost");
+        (job.Output!.Replayed, job.Output.Failed, job.Output.NotFound, job.Output.Unreachable, job.Output.Skipped).ShouldBe((2, 0, 1, 1, 1));
+        job.Output.FirstFailure.ShouldBeNull();
         job.StageProgress.ShouldBe(new StageProgress("Replaying messages", 100));
+    }
+
+    [Fact]
+    public async Task FailAfterSavingProgress_WhenSomeMessagesFailed_SoARetryReplaysThem()
+    {
+        // Arrange
+        var job = await SavedJob(CreateReplayMessagesJobCommandHandlerShould.Request([1, 2, 3]));
+        SetupResult(new DlqReplayResult(2, 1, 0, 0, [new DlqReplayFailure(3, "quota exceeded")], [1, 2]));
+
+        // Act
+        var ex = await Should.ThrowAsync<InvalidOperationException>(() => Sut().Run(job, CancellationToken.None));
+
+        // Assert
+        ex.Message.ShouldBe("1 of 3 messages failed to replay. First failure: seq 3: quota exceeded");
+        DbContext.ChangeTracker.Clear();
+        var saved = await DbContext.Set<ReplayMessagesJob>().SingleAsync(TestContext.Current.CancellationToken);
+        (saved.Output!.Replayed, saved.Output.Failed).ShouldBe((2, 1));
+        saved.Output.FirstFailure.ShouldBe("seq 3: quota exceeded");
+        saved.Output.HandledSequenceNumbers.ShouldBe([1L, 2L], ignoreOrder: true);
     }
 
     [Fact]

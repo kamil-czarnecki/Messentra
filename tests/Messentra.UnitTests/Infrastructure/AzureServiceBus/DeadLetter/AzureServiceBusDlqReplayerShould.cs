@@ -25,6 +25,9 @@ public sealed class AzureServiceBusDlqReplayerShould
     private readonly Queue<IReadOnlyList<ServiceBusReceivedMessage>> _batches = new();
     private readonly List<ServiceBusReceivedMessage> _stillInDeadLetterQueue = [];
     private readonly List<DlqReplayResult> _progress = [];
+    private readonly Dictionary<ServiceBusMessageBatch, List<ServiceBusMessage>> _batchContents = [];
+    private int _messagesPerSendBatch = int.MaxValue;
+    private Func<ServiceBusMessage, bool> _fitsInBatch = _ => true;
     private readonly AzureServiceBusDlqReplayer _sut;
 
     public AzureServiceBusDlqReplayerShould()
@@ -53,8 +56,19 @@ public sealed class AzureServiceBusDlqReplayerShould
             .Callback<ServiceBusReceivedMessage, CancellationToken>((m, _) => _calls.Add($"renew:{m.SequenceNumber}"))
             .Returns(Task.CompletedTask);
         _sender
-            .Setup(x => x.SendMessagesAsync(It.IsAny<IEnumerable<ServiceBusMessage>>(), It.IsAny<CancellationToken>()))
-            .Callback<IEnumerable<ServiceBusMessage>, CancellationToken>((m, _) => _sentBatches.Add(m.ToList()))
+            .Setup(x => x.CreateMessageBatchAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(() =>
+            {
+                var contents = new List<ServiceBusMessage>();
+                var batch = ServiceBusModelFactory.ServiceBusMessageBatch(
+                    256 * 1024, contents, new CreateMessageBatchOptions(),
+                    m => contents.Count < _messagesPerSendBatch && _fitsInBatch(m));
+                _batchContents[batch] = contents;
+                return batch;
+            });
+        _sender
+            .Setup(x => x.SendMessagesAsync(It.IsAny<ServiceBusMessageBatch>(), It.IsAny<CancellationToken>()))
+            .Callback<ServiceBusMessageBatch, CancellationToken>((b, _) => _sentBatches.Add(_batchContents[b].ToList()))
             .Returns(Task.CompletedTask);
         _sut = new AzureServiceBusDlqReplayer(_clientFactory.Object, _time);
     }
@@ -218,7 +232,7 @@ public sealed class AzureServiceBusDlqReplayerShould
         // Arrange
         _batches.Enqueue([Received(1), Received(2)]);
         _sender
-            .Setup(x => x.SendMessagesAsync(It.IsAny<IEnumerable<ServiceBusMessage>>(), It.IsAny<CancellationToken>()))
+            .Setup(x => x.SendMessagesAsync(It.IsAny<ServiceBusMessageBatch>(), It.IsAny<CancellationToken>()))
             .ThrowsAsync(new ServiceBusException("quota exceeded", ServiceBusFailureReason.QuotaExceeded));
 
         // Act
@@ -233,12 +247,69 @@ public sealed class AzureServiceBusDlqReplayerShould
     }
 
     [Fact]
+    public async Task SplitCopiesIntoSendBatchesThatFitTheSizeLimit_WithOneTransactionAndProgressEach()
+    {
+        // Arrange
+        _messagesPerSendBatch = 2;
+        _batches.Enqueue([Received(1), Received(2), Received(3), Received(4), Received(5)]);
+
+        // Act
+        var result = await Replay([1, 2, 3, 4, 5]);
+
+        // Assert
+        result.Replayed.ShouldBe(5);
+        _sentBatches.Select(b => b.Count).ShouldBe([2, 2, 1]);
+        _progress.Select(p => p.Replayed).ShouldBe([2, 4, 5]);
+    }
+
+    [Fact]
+    public async Task FailOnlyTheSendBatchWhoseTransactionFails()
+    {
+        // Arrange
+        _messagesPerSendBatch = 2;
+        _batches.Enqueue([Received(1), Received(2), Received(3), Received(4)]);
+        var sends = 0;
+        _sender
+            .Setup(x => x.SendMessagesAsync(It.IsAny<ServiceBusMessageBatch>(), It.IsAny<CancellationToken>()))
+            .Returns(() => ++sends == 2
+                ? Task.FromException(new ServiceBusException("quota exceeded", ServiceBusFailureReason.QuotaExceeded))
+                : Task.CompletedTask);
+
+        // Act
+        var result = await Replay([1, 2, 3, 4]);
+
+        // Assert
+        (result.Replayed, result.Failed).ShouldBe((2, 2));
+        result.ReplayedSequenceNumbers.ShouldBe([1L, 2L], ignoreOrder: true);
+        result.Failures.Select(f => f.SequenceNumber).ShouldBe([3L, 4L], ignoreOrder: true);
+        _calls.ShouldNotContain("abandon:1");
+        _calls.ShouldContain("abandon:3");
+    }
+
+    [Fact]
+    public async Task FailAMessageTooLargeToSendOnItsOwn_AndReplayTheRest()
+    {
+        // Arrange
+        _batches.Enqueue([Received(1), Received(2, payloadType: "Huge"), Received(3)]);
+        _fitsInBatch = m => !(m.ApplicationProperties.TryGetValue("PayloadTypeId", out var type) && Equals(type, "Huge"));
+
+        // Act
+        var result = await Replay([1, 2, 3]);
+
+        // Assert
+        (result.Replayed, result.Failed).ShouldBe((2, 1));
+        result.Failures.Single().SequenceNumber.ShouldBe(2);
+        result.Failures.Single().Reason.ShouldContain("too large");
+        _calls.ShouldContain("abandon:2");
+    }
+
+    [Fact]
     public async Task CountCommitFailureOnlyAsFailed()
     {
         // Arrange
         _batches.Enqueue([Received(1)]);
         _sender
-            .Setup(x => x.SendMessagesAsync(It.IsAny<IEnumerable<ServiceBusMessage>>(), It.IsAny<CancellationToken>()))
+            .Setup(x => x.SendMessagesAsync(It.IsAny<ServiceBusMessageBatch>(), It.IsAny<CancellationToken>()))
             .Callback(() => Transaction.Current!.EnlistVolatile(new AbortingEnlistment(), EnlistmentOptions.None))
             .Returns(Task.CompletedTask);
 

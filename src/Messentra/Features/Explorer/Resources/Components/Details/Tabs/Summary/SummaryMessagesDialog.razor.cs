@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Components.Web;
 using Mediator;
 using Messentra.Features.Explorer.Messages;
 using Messentra.Features.Explorer.Messages.FetchQueueMessages;
@@ -48,6 +49,12 @@ public partial class SummaryMessagesDialog
     private string GoneText => Selection.Key.SubQueue == SubQueue.DeadLetter
         ? "This message is no longer in the dead-letter queue."
         : "This message is no longer in the queue.";
+
+    private async Task OnRowKeyDownAsync(KeyboardEventArgs args, ScannedMessage message)
+    {
+        if (args.Key is "Enter" or " ")
+            await OpenAsync(message);
+    }
 
     private string RowClass(ScannedMessage message) =>
         message == _selected ? "summary-message-row summary-message-row-selected" : "summary-message-row";

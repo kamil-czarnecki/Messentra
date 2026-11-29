@@ -20,7 +20,8 @@
                     <tbody>
                     @foreach (var message in _messages)
                     {
-                        <tr class="@RowClass(message)" @onclick="@(() => OpenAsync(message))">
+                        <tr class="@RowClass(message)" tabindex="0" role="button"
+                            @onclick="@(() => OpenAsync(message))" @onkeydown="@(e => OnRowKeyDownAsync(e, message))">
                             <td>@message.BrokerProperties.SequenceNumber</td>
                             <td>@message.BrokerProperties.MessageId</td>
                             <td>@message.BrokerProperties.EnqueuedTimeUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss")</td>

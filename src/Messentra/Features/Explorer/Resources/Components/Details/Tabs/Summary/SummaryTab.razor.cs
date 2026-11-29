@@ -133,8 +133,7 @@ public partial class SummaryTab
         if (string.IsNullOrEmpty(name))
             return;
 
-        var broker = SummaryField.BrokerFields.FirstOrDefault(f => string.Equals(f.Name, name, StringComparison.OrdinalIgnoreCase));
-        AddSuggestion(broker ?? new SummaryField(ColumnSource.AppProperty, name));
+        AddSuggestion(SummaryField.FromTypedName(name));
         _newField = null;
     }
 
@@ -222,6 +221,13 @@ public partial class SummaryTab
         if (_summary is null || ReplayBlockedReason(selection.MaxScanPosition) is not null)
             return;
 
+        // The selected resource can change while the dialog is open: the job must replay the resource the row came from
+        var connectionConfig = ResourceTreeNode.ConnectionConfig;
+        var source = DeadLetterSource();
+        var lockDuration = LockDuration();
+        var connectionName = ConnectionName;
+        var resourceName = ResourceName;
+
         var parameters = new DialogParameters
         {
             [nameof(ReplayConfirmationDialog.Selection)] = selection,
@@ -236,18 +242,18 @@ public partial class SummaryTab
             return;
 
         _dispatcher.Dispatch(new EnqueueReplayMessagesAction(new ReplayMessagesJobRequest(
-            ResourceTreeNode.ConnectionConfig,
-            DeadLetterSource(),
+            connectionConfig,
+            source,
             selection.SequenceNumbers,
             // Receive order isn't strict, so allow a margin beyond the row's depth (10%, at least 100 messages)
             (int)Math.Ceiling(selection.MaxScanPosition * 1.1) + 100,
             selection.Title,
-            LockDuration())));
+            lockDuration)));
 
         _dispatcher.Dispatch(new LogActivityAction(new ActivityLogEntry(
-            ConnectionName,
+            connectionName,
             "Info",
-            $"Replay job enqueued for '{ResourceName}' ({selection.SequenceNumbers.Count} messages). Go to Jobs menu to monitor progress.",
+            $"Replay job enqueued for '{resourceName}' ({selection.SequenceNumbers.Count} messages). Go to Jobs menu to monitor progress.",
             DateTime.Now)));
 
         _snackbar.Add("Replay job created", Severity.Info, options =>

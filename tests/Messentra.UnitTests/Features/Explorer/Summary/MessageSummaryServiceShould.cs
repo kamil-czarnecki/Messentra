@@ -123,6 +123,38 @@ public sealed class MessageSummaryServiceShould
     }
 
     [Fact]
+    public async Task IgnoreALatePageOfAReplacedScan_OnRescan()
+    {
+        // Arrange
+        var oldScanPage = new TaskCompletionSource<IReadOnlyCollection<ServiceBusMessage>>();
+        var oldScanRequested = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var calls = 0;
+        _mediator
+            .Setup(x => x.Send(It.IsAny<FetchQueueMessagesQuery>(), It.IsAny<CancellationToken>()))
+            .Returns(() =>
+            {
+                if (Interlocked.Increment(ref calls) == 1)
+                {
+                    oldScanRequested.TrySetResult();
+                    return new ValueTask<IReadOnlyCollection<ServiceBusMessage>>(oldScanPage.Task);
+                }
+                return new ValueTask<IReadOnlyCollection<ServiceBusMessage>>(calls == 2 ? Messages(1, 5) : []);
+            });
+        var node = SummaryNodes.Queue();
+        var key = MessageSummaryService.KeyFor(node, SubQueue.Active);
+        var oldScan = _sut.StartScan(node, SubQueue.Active, 1000);
+        await oldScanRequested.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        await _sut.StartScan(node, SubQueue.Active, 5);
+
+        // Act
+        oldScanPage.SetResult(Messages(500, 50));
+        await oldScan;
+
+        // Assert
+        _store.Get(key)!.Messages.Select(m => m.BrokerProperties.SequenceNumber).ShouldBe([1L, 2L, 3L, 4L, 5L]);
+    }
+
+    [Fact]
     public async Task NotDuplicateMessages_WhenPagesOverlap()
     {
         // Arrange

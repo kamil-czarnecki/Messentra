@@ -20,13 +20,7 @@ public static class MessageFieldResolver
         BrokerProperties broker,
         IReadOnlyDictionary<string, object> appProperties,
         string fieldName) =>
-        IsBrokerField(fieldName)
-            ? ResolveBroker(broker, fieldName)
-            : ResolveApplication(appProperties, fieldName);
-
-    private static bool IsBrokerField(string name) =>
-        name.ToLowerInvariant() is "label" or "subject" or "deadletterreason" or "deadlettererrordescription"
-            or "correlationid" or "messageid" or "contenttype" or "sessionid" or "to" or "replyto";
+        Resolve(broker, appProperties, SummaryField.FromTypedName(fieldName));
 
     private static string? ResolveBroker(BrokerProperties broker, string name) =>
         name.ToLowerInvariant() switch
@@ -34,6 +28,10 @@ public static class MessageFieldResolver
             "label" or "subject" => broker.Label,
             "deadletterreason" => broker.DeadLetterReason,
             "deadlettererrordescription" => broker.DeadLetterErrorDescription,
+            "deadlettersource" => broker.DeadLetterSource,
+            "deliverycount" => broker.DeliveryCount.ToString(CultureInfo.InvariantCulture),
+            "partitionkey" => broker.PartitionKey,
+            "replytosessionid" => broker.ReplyToSessionId,
             "correlationid" => broker.CorrelationId,
             "messageid" => broker.MessageId,
             "contenttype" => broker.ContentType,

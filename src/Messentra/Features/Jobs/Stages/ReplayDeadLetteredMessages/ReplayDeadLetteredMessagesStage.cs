@@ -49,8 +49,19 @@ public sealed class ReplayDeadLetteredMessagesStage<TJob>(IAzureServiceBusDlqRep
             },
             ct);
 
+        var merged = Merge(previous, result);
+        if (merged.Failed > 0)
+        {
+            // Fail the stage so the job's retries (and later Resume) replay the failed messages; the replayed ones are
+            // saved as handled, so they aren't sent again
+            job.RecordReplayProgress(merged);
+            await dbContext.SaveChangesAsync(ct);
+            throw new InvalidOperationException(
+                $"{merged.Failed} of {total} messages failed to replay. First failure: {merged.FirstFailure}");
+        }
+
         job.UpdateProgress(Stage, 100);
-        job.StageCompleted(Merge(previous, result));
+        job.StageCompleted(merged);
     }
 
     private static ReplayMessagesJobResponse Merge(ReplayMessagesJobResponse? previous, DlqReplayResult attempt)
