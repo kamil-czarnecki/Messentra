@@ -599,17 +599,24 @@ public partial class MessageGrid : IDisposable
                     .ToDictionary(x => x.Message.BrokerProperties.SequenceNumber);
                 var addedSuccessfulSequenceNumbers = new HashSet<long>();
 
-                // Like RunParallelAction: every failure is reported in its own update so the dialog lists each one
-                void ReportProgress(string? failedMessageId = null, string? failedReason = null)
+                // Counter changes and their progress report happen under one lock, so every report is a consistent
+                // snapshot (the dialog drops updates whose total goes backwards) and reports are posted in order.
+                // Like RunParallelAction, every failure is reported in its own update so the dialog lists each one.
+                var progressLock = new Lock();
+
+                void ReportProgress(int sentDelta = 0, int failedDelta = 0, string? failedMessageId = null, string? failedReason = null)
                 {
-                    var currentSucceeded = Volatile.Read(ref succeeded);
-                    var currentFailed = Volatile.Read(ref failed);
-                    progress.Report(new ActionProgressUpdate(
-                        currentSucceeded,
-                        currentFailed,
-                        Math.Max(0, count - currentSucceeded - currentFailed),
-                        failedMessageId,
-                        failedReason));
+                    lock (progressLock)
+                    {
+                        succeeded += sentDelta;
+                        failed += failedDelta;
+                        progress.Report(new ActionProgressUpdate(
+                            succeeded,
+                            failed,
+                            Math.Max(0, count - succeeded - failed),
+                            failedMessageId,
+                            failedReason));
+                    }
                 }
 
                 string FailedMessageId(long sequenceNumber) =>
@@ -625,14 +632,13 @@ public partial class MessageGrid : IDisposable
                     var resendResult = await _mediator.Send(
                         new SendMessagesCommand(ResourceTreeNode, batchChunk), ct);
 
-                    Interlocked.Add(ref succeeded, resendResult.SentCount);
-                    Interlocked.Add(ref failed, resendResult.FailedCount);
+                    ReportProgress(resendResult.SentCount, resendResult.FailedCount);
 
                     foreach (var error in resendResult.Errors)
-                        ReportProgress(FailedMessageId(error.SourceSequenceNumber), error.Message);
+                        ReportProgress(failedMessageId: FailedMessageId(error.SourceSequenceNumber), failedReason: error.Message);
 
                     if (resendResult.FailedCount > 0 && resendResult.Errors.Count == 0)
-                        ReportProgress("unknown", "Unknown error");
+                        ReportProgress(failedMessageId: "unknown", failedReason: "Unknown error");
 
                     var chunkResentMessages = resendResult.SentSequenceNumbers
                         .Select(selectedBySequenceNumber.GetValueOrDefault)
@@ -662,11 +668,11 @@ public partial class MessageGrid : IDisposable
                                 {
                                     // The copy was sent but the original stays on the broker (e.g. its lock
                                     // expired) - report it as failed so the duplicate does not go unnoticed.
-                                    Interlocked.Decrement(ref succeeded);
-                                    Interlocked.Increment(ref failed);
                                     ReportProgress(
-                                        FailedMessageId(message.Message.BrokerProperties.SequenceNumber),
-                                        $"Resent, but completing the original message failed: {ex.Message}");
+                                        sentDelta: -1,
+                                        failedDelta: 1,
+                                        failedMessageId: FailedMessageId(message.Message.BrokerProperties.SequenceNumber),
+                                        failedReason: $"Resent, but completing the original message failed: {ex.Message}");
                                 }
                             });
                     }

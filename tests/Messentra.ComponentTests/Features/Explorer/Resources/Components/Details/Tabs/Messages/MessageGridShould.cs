@@ -515,6 +515,58 @@ public sealed class MessageGridShould : ComponentTestBase
     }
 
     [Fact]
+    public async Task ResendWithAutoCompleteReportsConsistentCountsWhenCompletesFailConcurrently()
+    {
+        // Arrange
+        const int messageCount = 100;
+        var startedCompletes = 0;
+        var allCompletesStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var messages = Enumerable.Range(1, messageCount).Select(i =>
+        {
+            var context = new Mock<IServiceBusMessageContext>();
+            context
+                .Setup(x => x.Complete(It.IsAny<CancellationToken>()))
+                .Returns(async () =>
+                {
+                    if (Interlocked.Increment(ref startedCompletes) == messageCount)
+                        allCompletesStarted.SetResult();
+                    await allCompletesStarted.Task;
+                    throw new ServiceBusException("lock-expired", ServiceBusFailureReason.MessageLockLost);
+                });
+            return BuildServiceBusMessage(context, $"concurrent-msg-{i}", sequenceNumber: i);
+        }).ToArray();
+        SetupFetchResponse(messages);
+
+        MockMediator
+            .Setup(x => x.Send(It.IsAny<SendMessagesCommand>(), It.IsAny<CancellationToken>()))
+            .Returns(ValueTask.FromResult(new SendMessagesResult(
+                TotalCount: messageCount,
+                SentCount: messageCount,
+                SentSequenceNumbers: Enumerable.Range(1, messageCount).Select(i => (long)i).ToHashSet(),
+                Errors: [])));
+
+        var cut = RenderMessageGrid(BuildQueueNode(), SubQueue.DeadLetter);
+
+        // Act
+        await FetchMessagesThroughUi(cut, FetchMode.Receive);
+        await cut.WaitForAssertionAsync(() => cut.Markup.ShouldContain("concurrent-msg-1"));
+        cut.Find("thead .mud-checkbox input[type='checkbox']").Change(true);
+        cut.FindAll("button").Single(x => x.TextContent.Trim() == "Resend").Click();
+        await MudDialog.Find("button:contains('Resend All')").ClickAsync();
+
+        // Assert
+        await MudDialog.WaitForAssertionAsync(() =>
+            MockDispatcher.Verify(x => x.Dispatch(It.Is<LogActivityAction>(a =>
+                a.Log.Message.Contains($"Resent 0/{messageCount}"))), Times.Once));
+        await MudDialog.WaitForAssertionAsync(() =>
+        {
+            MudDialog.FindAll(".mud-typography-h5").Select(x => x.TextContent.Trim())
+                .ShouldBe(["0", messageCount.ToString(), "0"]);
+            MudDialog.Markup.ShouldContain($"+ {Math.Min(messageCount, 50) - 3} more");
+        });
+    }
+
+    [Fact]
     public async Task ResendWithoutAutoCompleteSendsCommandButDoesNotCompleteSelectedMessage()
     {
         // Arrange
