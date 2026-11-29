@@ -122,6 +122,24 @@ builder.UseElectron(args, async () =>
     
     var browserWindow = await Electron.WindowManager.CreateWindowAsync(options);
 
+    // Subscribe right away: the Electron host caches an early ready-to-show under the most recently
+    // created window, so subscribing after the splash exists could miss the main window's readiness.
+    // The main window may become ready before or after the splash is created - handle both orders.
+    var splashLock = new Lock();
+    BrowserWindow? splash = null;
+    var isMainWindowReady = false;
+
+    browserWindow.OnReadyToShow += () =>
+    {
+        lock (splashLock)
+        {
+            isMainWindowReady = true;
+            splash?.Close();
+        }
+
+        browserWindow.Show();
+    };
+
     if (builder.Environment.IsDevelopment())
     {
         var extensionPath = builder.Configuration["ReduxDevTools:ExtensionPath"];
@@ -141,13 +159,15 @@ builder.UseElectron(args, async () =>
         IsRunningBlazor = false
     };
     var splashUrl = new Uri(Path.Combine(builder.Environment.WebRootPath, "splash.html")).AbsoluteUri;
-    var splash = await Electron.WindowManager.CreateWindowAsync(splashOptions, splashUrl);
+    var createdSplash = await Electron.WindowManager.CreateWindowAsync(splashOptions, splashUrl);
 
-    browserWindow.OnReadyToShow += () =>
+    lock (splashLock)
     {
-        splash.Close();
-        browserWindow.Show();
-    };
+        if (isMainWindowReady)
+            createdSplash.Close();
+        else
+            splash = createdSplash;
+    }
 
     // macOS: the main window is recreated (hidden, Show = false) when the app is activated again
     // after all windows were closed - the startup callback does not run again, so show it here.
