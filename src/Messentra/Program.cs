@@ -143,7 +143,7 @@ builder.UseElectron(args, async () =>
     if (builder.Environment.IsDevelopment())
     {
         var extensionPath = builder.Configuration["ReduxDevTools:ExtensionPath"];
-        if (extensionPath is not null)
+        if (!string.IsNullOrWhiteSpace(extensionPath))
             await browserWindow.WebContents.Session.LoadExtensionAsync(extensionPath);
     }
 

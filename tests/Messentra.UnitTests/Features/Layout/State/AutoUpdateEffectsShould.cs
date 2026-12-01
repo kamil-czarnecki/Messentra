@@ -163,7 +163,7 @@ public sealed class AutoUpdateEffectsShould
         await _sut.HandleInstallUpdate(new InstallUpdateAction(), _dispatcher.Object);
 
         // Assert
-        _autoUpdater.Verify(x => x.QuitAndInstall(false, false), Times.Once);
+        _autoUpdater.Verify(x => x.QuitAndInstall(true, true), Times.Once);
     }
 
     [Fact]

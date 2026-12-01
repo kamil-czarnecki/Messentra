@@ -54,7 +54,7 @@ public sealed class AutoUpdateEffects
     {
         try
         {
-            _autoUpdater.QuitAndInstall(isSilent: false);
+            _autoUpdater.QuitAndInstall(isSilent: true, isForceRunAfter: true);
         }
         catch (Exception ex)
         {
